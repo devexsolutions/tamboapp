@@ -1,0 +1,98 @@
+/* Estilos adicionales para Tambo Admin Web */
+
+/* Mejorar el scroll en toda la aplicación */
+html, body {
+  height: 100%;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
+/* Personalizar la barra de scroll */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* Mejorar la selección de texto */
+::selection {
+  background-color: #2196F3;
+  color: white;
+}
+
+/* Estilos para el contenedor principal de Flutter */
+#flutter-view {
+  height: 100vh;
+  overflow-y: auto;
+}
+
+/* Mejorar la apariencia de los botones en web */
+button:focus {
+  outline: 2px solid #2196F3;
+  outline-offset: 2px;
+}
+
+/* Mejorar la apariencia de los inputs */
+input:focus {
+  outline: 2px solid #2196F3;
+  outline-offset: 1px;
+}
+
+/* Animaciones suaves */
+* {
+  transition: all 0.2s ease-in-out;
+}
+
+/* Mejorar la legibilidad en pantallas grandes */
+@media (min-width: 1200px) {
+  body {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+}
+
+/* Estilos para impresión */
+@media print {
+  body {
+    background: white !important;
+  }
+  
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* Mejorar la accesibilidad */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Modo oscuro (si se implementa en el futuro) */
+@media (prefers-color-scheme: dark) {
+  ::-webkit-scrollbar-track {
+    background: #2d2d2d;
+  }
+  
+  ::-webkit-scrollbar-thumb {
+    background: #555;
+  }
+  
+  ::-webkit-scrollbar-thumb:hover {
+    background: #777;
+  }
+}

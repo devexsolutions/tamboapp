@@ -1,0 +1,561 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class ApiService {
+  static const String baseUrl = 'https://supertambofbo.azuanetsem.com/api';
+  static const String _tokenKey = 'auth_token';
+
+  // Singleton
+  static final ApiService _instance = ApiService._internal();
+  factory ApiService() => _instance;
+  ApiService._internal() {
+    print('🔧 ApiService: Inicializado con debug mode: $_debugMode');
+  }
+
+  String? _token;
+  bool _debugMode = true; // Siempre usar API real
+
+  // Control del modo debug
+  void setDebugMode(bool enabled) {
+    _debugMode = enabled;
+    print('🔧 ApiService: Debug mode ${enabled ? 'enabled' : 'disabled'}');
+  }
+
+  bool get isDebugMode => _debugMode;
+
+  // Verificar si hay token
+  bool get hasToken => _token != null;
+
+  // Métodos de logging para debug
+  void _logRequest(String method, String url, Map<String, String> headers,
+      [String? body]) {
+    if (!_debugMode) return;
+
+    print('🚀 API REQUEST');
+    print('Method: $method');
+    print('URL: $url');
+    print('Headers: ${_sanitizeHeaders(headers)}');
+    if (body != null) {
+      print('Body: ${_sanitizeBody(body)}');
+    }
+    print('─' * 50);
+  }
+
+  void _logResponse(http.Response response) {
+    if (!_debugMode) return;
+
+    final body = utf8.decode(response.bodyBytes);
+    print('📥 API RESPONSE');
+    print('Status: ${response.statusCode}');
+    print('Headers: ${response.headers}');
+    print('Body: ${_formatJson(body)}');
+    print('─' * 50);
+  }
+
+  void _logError(String operation, dynamic error) {
+    if (!_debugMode) return;
+
+    print('❌ API ERROR');
+    print('Operation: $operation');
+    print('Error: $error');
+    print('─' * 50);
+  }
+
+  // Sanitizar headers para no mostrar tokens completos
+  Map<String, String> _sanitizeHeaders(Map<String, String> headers) {
+    final sanitized = Map<String, String>.from(headers);
+    if (sanitized.containsKey('Authorization')) {
+      final auth = sanitized['Authorization']!;
+      if (auth.startsWith('Bearer ')) {
+        final token = auth.substring(7);
+        sanitized['Authorization'] = 'Bearer ${token.substring(0, 10)}...';
+      }
+    }
+    return sanitized;
+  }
+
+  // Sanitizar body para no mostrar passwords
+  String _sanitizeBody(String body) {
+    try {
+      final data = json.decode(body);
+      if (data is Map && data.containsKey('password')) {
+        data['password'] = '***';
+      }
+      return json.encode(data);
+    } catch (e) {
+      return body;
+    }
+  }
+
+  // Formatear JSON para mejor legibilidad
+  String _formatJson(String jsonString) {
+    try {
+      final data = json.decode(jsonString);
+      return JsonEncoder.withIndent('  ').convert(data);
+    } catch (e) {
+      return jsonString;
+    }
+  }
+
+  // Headers comunes
+  Map<String, String> get _headers {
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+
+    if (_token != null) {
+      headers['Authorization'] = 'Bearer $_token';
+    }
+
+    return headers;
+  }
+
+  // Inicializar token desde SharedPreferences
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _token = prefs.getString(_tokenKey);
+  }
+
+  // Guardar token
+  Future<void> _saveToken(String token) async {
+    _token = token;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, token);
+  }
+
+  // Eliminar token
+  Future<void> _removeToken() async {
+    _token = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+  }
+
+  // Manejar respuestas HTTP
+  dynamic _handleResponse(http.Response response) {
+    _logResponse(response);
+
+    final body = utf8.decode(response.bodyBytes);
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json.decode(body);
+    } else {
+      final error = json.decode(body);
+      throw ApiException(
+        message: error['error'] ?? 'Error desconocido',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
+  // AUTENTICACIÓN
+
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    try {
+      final url = '$baseUrl/auth';
+      final body = json.encode({
+        'email': email,
+        'password': password,
+      });
+
+      _logRequest('POST', url, _headers, body);
+
+      final response = await http.post(
+        Uri.parse(url),
+        headers: _headers,
+        body: body,
+      );
+
+      final data = _handleResponse(response);
+
+      if (data['token'] != null) {
+        await _saveToken(data['token']);
+      }
+
+      return data;
+    } catch (e) {
+      _logError('login', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      final url = '$baseUrl/auth/logout';
+
+      _logRequest('POST', url, _headers);
+
+      final response = await http.post(
+        Uri.parse(url),
+        headers: _headers,
+      );
+
+      _logResponse(response);
+    } catch (e) {
+      _logError('logout', e);
+      // Ignorar errores de logout
+    } finally {
+      await _removeToken();
+    }
+  }
+
+  Future<Map<String, dynamic>> getCurrentUser() async {
+    try {
+      final url = '$baseUrl/auth/me';
+
+      _logRequest('GET', url, _headers);
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getCurrentUser', e);
+      throw _handleError(e);
+    }
+  }
+
+  // PEDIDOS
+
+  Future<Map<String, dynamic>> getPedidos({
+    int page = 1,
+    int limit = 20,
+    String? search,
+    String? estado,
+    String? tipoEntrega,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'page': page.toString(),
+        'limit': limit.toString(),
+      };
+
+      if (search != null && search.isNotEmpty) {
+        queryParams['search'] = search;
+      }
+      if (estado != null && estado.isNotEmpty) {
+        queryParams['estado'] = estado;
+      }
+      if (tipoEntrega != null && tipoEntrega.isNotEmpty) {
+        queryParams['tipo_entrega'] = tipoEntrega;
+      }
+
+      final uri = Uri.parse('$baseUrl/pedidos').replace(
+        queryParameters: queryParams,
+      );
+
+      _logRequest('GET', uri.toString(), _headers);
+
+      final response = await http.get(uri, headers: _headers);
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getPedidos', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<List<dynamic>> searchPedidos(String query) async {
+    try {
+      final uri = Uri.parse('$baseUrl/pedidos/search').replace(
+        queryParameters: {'q': query},
+      );
+      final response = await http.get(uri, headers: _headers);
+
+      final data = _handleResponse(response);
+      return data['pedidos'] ?? [];
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getPedidoById(int id) async {
+    try {
+      final url = '$baseUrl/pedidos/$id';
+
+      _logRequest('GET', url, _headers);
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getPedidoById', e);
+      throw _handleError(e);
+    }
+  }
+
+  // Actualizar estado de pedido
+  Future<Map<String, dynamic>> updatePedidoStatus(
+    int pedidoId,
+    String nuevoEstado,
+  ) async {
+    try {
+      final url = '$baseUrl/pedidos/$pedidoId/estado';
+      final body = json.encode({'estado': nuevoEstado});
+
+      _logRequest('PUT', url, _headers, body);
+
+      final response = await http.put(
+        Uri.parse(url),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('updatePedidoStatus', e);
+      throw ApiException(
+        message: 'Error al actualizar estado del pedido: $e',
+        statusCode: 0,
+      );
+    }
+  }
+
+  // CLIENTES
+
+  Future<Map<String, dynamic>> getClientes({
+    int page = 1,
+    int limit = 20,
+    bool? activo,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'page': page.toString(),
+        'limit': limit.toString(),
+      };
+
+      if (activo != null) queryParams['activo'] = activo ? '1' : '0';
+
+      final uri =
+          Uri.parse('$baseUrl/clientes').replace(queryParameters: queryParams);
+      final response = await http.get(uri, headers: _headers);
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<List<dynamic>> searchClientes(String query) async {
+    try {
+      final uri = Uri.parse('$baseUrl/clientes/search').replace(
+        queryParameters: {'q': query},
+      );
+      final response = await http.get(uri, headers: _headers);
+
+      final data = _handleResponse(response);
+      return data['clientes'] ?? [];
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getClienteById(String id) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/clientes/$id'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // PRODUCTOS
+
+  Future<Map<String, dynamic>> getProductos({
+    int page = 1,
+    int limit = 20,
+    String? categoria,
+    bool? activo,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'page': page.toString(),
+        'limit': limit.toString(),
+      };
+
+      if (categoria != null) queryParams['categoria'] = categoria;
+      if (activo != null) queryParams['activo'] = activo ? '1' : '0';
+
+      final uri =
+          Uri.parse('$baseUrl/productos').replace(queryParameters: queryParams);
+      final response = await http.get(uri, headers: _headers);
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<List<dynamic>> searchProductos(String query) async {
+    try {
+      final uri = Uri.parse('$baseUrl/productos/search').replace(
+        queryParameters: {'q': query},
+      );
+      final response = await http.get(uri, headers: _headers);
+
+      final data = _handleResponse(response);
+      return data['productos'] ?? [];
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getProductoByBarcode(String barcode) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/productos/barcode/$barcode'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // CATEGORÍAS
+  
+  Future<Map<String, dynamic>> getCategorias() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/categorias'),
+        headers: _headers,
+      );
+      
+      _logRequest('GET', '$baseUrl/categorias', _headers);
+      _logResponse(response);
+      
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getCategorias', e);
+      throw _handleError(e);
+    }
+  }
+
+  // ESTADÍSTICAS
+
+  Future<Map<String, dynamic>> getEstadisticasGenerales({
+    String? fechaInicio,
+    String? fechaFin,
+  }) async {
+    try {
+      final queryParams = <String, String>{};
+      if (fechaInicio != null) queryParams['fecha_inicio'] = fechaInicio;
+      if (fechaFin != null) queryParams['fecha_fin'] = fechaFin;
+
+      final uri = Uri.parse('$baseUrl/estadisticas')
+          .replace(queryParameters: queryParams);
+      final response = await http.get(uri, headers: _headers);
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getDashboardStats() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/estadisticas/dashboard'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getEstadisticasCategorias({
+    String? fechaInicio,
+    String? fechaFin,
+  }) async {
+    try {
+      final queryParams = <String, String>{};
+      if (fechaInicio != null) queryParams['fecha_inicio'] = fechaInicio;
+      if (fechaFin != null) queryParams['fecha_fin'] = fechaFin;
+
+      final uri = Uri.parse('$baseUrl/estadisticas/categorias')
+          .replace(queryParameters: queryParams);
+      final response = await http.get(uri, headers: _headers);
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getEstadisticasVentas({
+    String periodo = 'mes',
+    String? fechaInicio,
+    String? fechaFin,
+  }) async {
+    try {
+      final queryParams = <String, String>{'periodo': periodo};
+      if (fechaInicio != null) queryParams['fecha_inicio'] = fechaInicio;
+      if (fechaFin != null) queryParams['fecha_fin'] = fechaFin;
+
+      final uri = Uri.parse('$baseUrl/estadisticas/ventas')
+          .replace(queryParameters: queryParams);
+      final response = await http.get(uri, headers: _headers);
+
+      return _handleResponse(response);
+    } catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // Obtener mapeo de categorías por IDs de tambo
+  Future<Map<String, dynamic>> getMapeoCategoriasById(
+      List<int> idsTambo) async {
+    try {
+      final body = json.encode({'ids_tambo': idsTambo});
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/categorias/mapeo'),
+        headers: _headers,
+        body: body,
+      );
+
+      _logRequest('POST', '$baseUrl/categorias/mapeo', _headers, body);
+      _logResponse(response);
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getMapeoCategoriasById', e);
+      throw _handleError(e);
+    }
+  }
+
+  // Manejo de errores
+  Exception _handleError(dynamic error) {
+    if (error is ApiException) {
+      return error;
+    } else if (error is http.ClientException) {
+      return ApiException(message: 'Error de conexión', statusCode: 0);
+    } else {
+      return ApiException(message: 'Error desconocido: $error', statusCode: 0);
+    }
+  }
+}
+
+// Excepción personalizada para errores de API
+class ApiException implements Exception {
+  final String message;
+  final int statusCode;
+
+  ApiException({required this.message, required this.statusCode});
+
+  @override
+  String toString() => 'ApiException: $message (Status: $statusCode)';
+}

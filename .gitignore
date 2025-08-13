@@ -1,0 +1,31 @@
+# Flutter/Dart específicos
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Archivos de usuario específicos
+user_*/
+trae_user*.zip
+
+# Base de datos local
+*.db
+*.sqlite
+
+# Logs
+*.log
+
+# Archivos temporales
+*.tmp
+*.temp
+result.json

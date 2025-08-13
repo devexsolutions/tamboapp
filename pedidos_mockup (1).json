@@ -1,0 +1,371 @@
+{
+  "pedidos": [
+    {
+      "id": "PED-2025-001",
+      "fechaPedido": "2025-07-28T10:30:00Z",
+      "fechaEntregaEstimada": "2025-07-30T16:00:00Z",
+      "tipoEntrega": "domicilio",
+      "franjaHoraria": "16:00 - 18:00",
+      "cliente": {
+        "id": "CLI-12345",
+        "nombre": "María González",
+        "email": "maria.gonzalez@email.com",
+        "telefono": "+34 666 123 456",
+        "direccionEntrega": {
+          "calle": "Calle Mayor, 123, 2º A",
+          "ciudad": "Madrid",
+          "codigoPostal": "28013",
+          "provincia": "Madrid",
+          "pais": "España",
+          "instrucciones": "Portero automático - Llamar al 2A"
+        }
+      },
+      "estado": "preparando",
+      "productos": [
+        {
+          "id": "PROD-LAC-001",
+          "nombre": "Leche Entera Central Lechera",
+          "sku": "CL-LECHE-ENT-1L",
+          "categoria": "Lácteos y Huevos",
+          "subcategoria": "Leches",
+          "marca": "Central Lechera Asturiana",
+          "cantidad": 3,
+          "unidadMedida": "litros",
+          "precioUnitario": 1.29,
+          "subtotal": 3.87,
+          "fechaCaducidad": "2025-08-15",
+          "observaciones": "Cliente prefiere fecha de caducidad más lejana posible. Si no hay 3 unidades, sustituir por marca equivalente.",
+          "caracteristicas": {
+            "origen": "Asturias",
+            "tipoEnvase": "Brick",
+            "contenidoGraso": "3.6%",
+            "ecologico": false,
+            "sinLactosa": false
+          }
+        },
+        {
+          "id": "PROD-FRU-002",
+          "nombre": "Plátanos de Canarias",
+          "sku": "FRUTA-PLATANO-KG",
+          "categoria": "Frutas y Verduras",
+          "subcategoria": "Frutas Tropicales",
+          "marca": "Producto Nacional",
+          "cantidad": 1.5,
+          "unidadMedida": "kg",
+          "precioUnitario": 2.49,
+          "subtotal": 3.74,
+          "observaciones": "Seleccionar plátanos maduros pero firmes. Cliente los consume en 2-3 días. Evitar piezas muy verdes.",
+          "caracteristicas": {
+            "origen": "Islas Canarias",
+            "ecologico": false,
+            "categoria": "Extra",
+            "conservacion": "Temperatura ambiente"
+          }
+        },
+        {
+          "id": "PROD-CAR-003",
+          "nombre": "Pechuga de Pollo Fileteada",
+          "sku": "CARNE-POLLO-PECH-KG",
+          "categoria": "Carnes y Pescados",
+          "subcategoria": "Carnes Frescas",
+          "marca": "Carnicería Premium",
+          "cantidad": 0.8,
+          "unidadMedida": "kg",
+          "precioUnitario": 7.99,
+          "subtotal": 6.39,
+          "fechaCaducidad": "2025-08-02",
+          "observaciones": "IMPORTANTE: Cortar en filetes finos para saltear. Cliente cocina hoy mismo. Mantener cadena de frío.",
+          "caracteristicas": {
+            "origen": "España",
+            "tipoCorte": "Filetes",
+            "crianza": "Corral",
+            "conservacion": "Refrigerado 0-4°C"
+          }
+        },
+        {
+          "id": "PROD-PAN-004",
+          "nombre": "Pan de Molde Integral Bimbo",
+          "sku": "BIMBO-PAN-INT-500G",
+          "categoria": "Panadería y Bollería",
+          "subcategoria": "Panes de Molde",
+          "marca": "Bimbo",
+          "cantidad": 2,
+          "unidadMedida": "unidades",
+          "precioUnitario": 1.85,
+          "subtotal": 3.70,
+          "fechaCaducidad": "2025-08-05",
+          "observaciones": "Si no hay integral, sustituir por pan de centeno. Cliente celíaco en familia - verificar que no hay contaminación cruzada.",
+          "caracteristicas": {
+            "tipo": "Integral",
+            "peso": "500g",
+            "rebanadas": "20 aprox",
+            "sinGluten": false,
+            "conservantes": "Sí"
+          }
+        },
+        {
+          "id": "PROD-CON-005",
+          "nombre": "Yogur Natural Danone Pack 8",
+          "sku": "DANONE-YOG-NAT-8X125",
+          "categoria": "Lácteos y Huevos",
+          "subcategoria": "Yogures",
+          "marca": "Danone",
+          "cantidad": 1,
+          "unidadMedida": "pack",
+          "precioUnitario": 3.45,
+          "subtotal": 3.45,
+          "fechaCaducidad": "2025-08-20",
+          "observaciones": "Preferencia por yogures con fecha más lejana. Si no hay natural, NO SUSTITUIR por azucarado.",
+          "caracteristicas": {
+            "tipo": "Natural",
+            "formato": "125g x 8 unidades",
+            "azucarAñadido": false,
+            "probioticos": true,
+            "conservacion": "Refrigerado"
+          }
+        }
+      ],
+      "resumen": {
+        "subtotalProductos": 21.15,
+        "iva": 2.21,
+        "gastoEnvio": 3.95,
+        "descuentoFidelizacion": 1.00,
+        "total": 26.31,
+        "moneda": "EUR"
+      },
+      "observacionesGenerales": "Primera compra online. Cliente prefiere productos frescos con fechas largas. Evitar sustituciones sin consultar.",
+      "metodoPago": "tarjeta_credito",
+      "estadoPago": "pagado",
+      "repartidor": "Juan Pérez",
+      "vehiculo": "Furgón refrigerado FR-001"
+    },
+    {
+      "id": "PED-2025-002",
+      "fechaPedido": "2025-07-29T14:20:00Z",
+      "fechaEntregaEstimada": "2025-07-31T11:00:00Z",
+      "tipoEntrega": "recogida_tienda",
+      "franjaHoraria": "10:00 - 12:00",
+      "cliente": {
+        "id": "CLI-67890",
+        "nombre": "Carlos Ruiz",
+        "email": "carlos.ruiz@empresa.com",
+        "telefono": "+34 666 987 654",
+        "tienda": {
+          "codigo": "MAD-001",
+          "nombre": "Supermercado Madrid Centro",
+          "direccion": "Gran Vía, 28, Madrid"
+        }
+      },
+      "estado": "listo_recogida",
+      "productos": [
+        {
+          "id": "PROD-BEB-006",
+          "nombre": "Agua Mineral Bezoya Pack 6x1.5L",
+          "sku": "BEZOYA-AGUA-6X15L",
+          "categoria": "Bebidas",
+          "subcategoria": "Aguas",
+          "marca": "Bezoya",
+          "cantidad": 2,
+          "unidadMedida": "packs",
+          "precioUnitario": 2.89,
+          "subtotal": 5.78,
+          "observaciones": "Pedido regular semanal. Cliente recoge siempre los miércoles por la mañana.",
+          "caracteristicas": {
+            "origen": "Segovia",
+            "tipo": "Natural",
+            "mineralizacion": "Débil",
+            "envase": "PET reciclable"
+          }
+        },
+        {
+          "id": "PROD-CON-007",
+          "nombre": "Pasta Macarrones Gallo 500g",
+          "sku": "GALLO-MACAR-500G",
+          "categoria": "Alimentación Seca",
+          "subcategoria": "Pastas",
+          "marca": "Gallo",
+          "cantidad": 4,
+          "unidadMedida": "paquetes",
+          "precioUnitario": 1.29,
+          "subtotal": 5.16,
+          "fechaCaducidad": "2026-07-29",
+          "observaciones": "Compra en cantidad para almacenar. Verificar que todos los paquetes tengan la misma fecha.",
+          "caracteristicas": {
+            "tiempoCocion": "10-12 minutos",
+            "tipoTrigo": "Durum",
+            "origen": "España",
+            "integral": false
+          }
+        },
+        {
+          "id": "PROD-CON-008",
+          "nombre": "Tomate Triturado Orlando 400g",
+          "sku": "ORLANDO-TOMATE-400G",
+          "categoria": "Conservas",
+          "subcategoria": "Tomates",
+          "marca": "Orlando",
+          "cantidad": 6,
+          "unidadMedida": "latas",
+          "precioUnitario": 0.89,
+          "subtotal": 5.34,
+          "fechaCaducidad": "2027-03-15",
+          "observaciones": "Para hacer salsa casera. Cliente prefiere esta marca por su sabor. Revisar que las latas no estén abolladas.",
+          "caracteristicas": {
+            "origen": "Extremadura",
+            "tipo": "Triturado",
+            "conservantes": "Sin conservantes",
+            "envase": "Lata 400g"
+          }
+        }
+      ],
+      "resumen": {
+        "subtotalProductos": 16.28,
+        "iva": 1.63,
+        "gastoEnvio": 0.00,
+        "descuentoFidelizacion": 0.50,
+        "total": 17.41,
+        "moneda": "EUR"
+      },
+      "observacionesGenerales": "Cliente habitual. Pedido preparado en zona de recogida refrigerada. Recordar punto de fidelización acumulado.",
+      "metodoPago": "efectivo",
+      "estadoPago": "pendiente_pago",
+      "codigoRecogida": "REC-789456"
+    },
+    {
+      "id": "PED-2025-003",
+      "fechaPedido": "2025-07-30T09:45:00Z",
+      "fechaEntregaEstimada": "2025-07-30T20:00:00Z",
+      "tipoEntrega": "domicilio_express",
+      "franjaHoraria": "19:00 - 21:00",
+      "cliente": {
+        "id": "CLI-11111",
+        "nombre": "Ana Martín",
+        "email": "ana.martin@gmail.com",
+        "telefono": "+34 666 555 444",
+        "direccionEntrega": {
+          "calle": "Avenida América, 45, 5º C",
+          "ciudad": "Madrid",
+          "codigoPostal": "28028",
+          "provincia": "Madrid",
+          "pais": "España",
+          "instrucciones": "Dejar en portería si no estoy. Avisar por WhatsApp."
+        }
+      },
+      "estado": "en_reparto",
+      "productos": [
+        {
+          "id": "PROD-VER-009",
+          "nombre": "Lechuga Iceberg",
+          "sku": "VERDURA-LECHUGA-ICE-UD",
+          "categoria": "Frutas y Verduras",
+          "subcategoria": "Verduras de Hoja",
+          "marca": "Huerta de Valencia",
+          "cantidad": 1,
+          "unidadMedida": "unidad",
+          "precioUnitario": 1.49,
+          "subtotal": 1.49,
+          "observaciones": "URGENTE para cena de hoy. Seleccionar lechuga fresca y crujiente. Evitar hojas exteriores marchitas.",
+          "caracteristicas": {
+            "origen": "Valencia",
+            "categoria": "Extra",
+            "ecologico": false,
+            "conservacion": "Refrigerado"
+          }
+        },
+        {
+          "id": "PROD-VER-010",
+          "nombre": "Tomates Cherry 250g",
+          "sku": "TOMATE-CHERRY-250G",
+          "categoria": "Frutas y Verduras",
+          "subcategoria": "Tomates",
+          "marca": "Huerta Andaluza",
+          "cantidad": 2,
+          "unidadMedida": "bandejas",
+          "precioUnitario": 2.29,
+          "subtotal": 4.58,
+          "observaciones": "Para ensalada. Seleccionar tomates maduros pero firmes. Color rojo intenso preferible.",
+          "caracteristicas": {
+            "origen": "Almería",
+            "tipo": "Cherry",
+            "categoria": "Primera",
+            "envase": "Bandeja 250g"
+          }
+        },
+        {
+          "id": "PROD-LAC-011",
+          "nombre": "Queso Fresco Burgos García Baquero",
+          "sku": "GB-QUESO-BURGOS-250G",
+          "categoria": "Lácteos y Huevos",
+          "subcategoria": "Quesos Frescos",
+          "marca": "García Baquero",
+          "cantidad": 1,
+          "unidadMedida": "tarrina",
+          "precioUnitario": 2.89,
+          "subtotal": 2.89,
+          "fechaCaducidad": "2025-08-08",
+          "observaciones": "Para postre con miel. Verificar que la tarrina no esté hinchada y fecha sea buena.",
+          "caracteristicas": {
+            "tipoLeche": "Vaca",
+            "origen": "Castilla y León",
+            "grasa": "Semi-desnatado",
+            "peso": "250g"
+          }
+        },
+        {
+          "id": "PROD-CON-012",
+          "nombre": "Aceite de Oliva Virgen Extra Carbonell 1L",
+          "sku": "CARBONELL-AOVE-1L",
+          "categoria": "Aceites y Vinagres",
+          "subcategoria": "Aceites de Oliva",
+          "marca": "Carbonell",
+          "cantidad": 1,
+          "unidadMedida": "botella",
+          "precioUnitario": 6.49,
+          "subtotal": 6.49,
+          "fechaCaducidad": "2026-06-15",
+          "observaciones": "Aceite principal para cocinar. Cliente fiel a esta marca. Verificar que la botella no esté dañada.",
+          "caracteristicas": {
+            "tipo": "Virgen Extra",
+            "acidez": "0.2°",
+            "origen": "España",
+            "envase": "Vidrio oscuro 1L"
+          }
+        }
+      ],
+      "resumen": {
+        "subtotalProductos": 15.45,
+        "iva": 1.61,
+        "gastoEnvioExpress": 6.95,
+        "descuentoFidelizacion": 0.00,
+        "total": 24.01,
+        "moneda": "EUR"
+      },
+      "observacionesGenerales": "ENTREGA EXPRESS - Cena de hoy. Cliente disponible desde las 19h. Priorizar productos frescos.",
+      "metodoPago": "bizum",
+      "estadoPago": "pagado",
+      "repartidor": "Luis García",
+      "vehiculo": "Moto refrigerada MR-005",
+      "tiempoEstimadoLlegada": "19:15"
+    }
+  ],
+  "metadatos": {
+    "totalPedidos": 3,
+    "fechaConsulta": "2025-07-30T12:00:00Z",
+    "version": "1.0",
+    "filtrosAplicados": {
+      "fechaDesde": "2025-07-28",
+      "fechaHasta": "2025-07-30",
+      "tiposEntrega": ["domicilio", "recogida_tienda", "domicilio_express"]
+    },
+    "categorias": [
+      "Lácteos y Huevos",
+      "Frutas y Verduras", 
+      "Carnes y Pescados",
+      "Panadería y Bollería",
+      "Bebidas",
+      "Alimentación Seca",
+      "Conservas",
+      "Aceites y Vinagres"
+    ]
+  }
+}

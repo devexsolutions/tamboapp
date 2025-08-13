@@ -1,0 +1,882 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../models/pedido.dart';
+import '../providers/api_pedidos_provider.dart';
+import '../theme/app_theme.dart';
+import 'preparacion_pedido_screen.dart';
+
+class PedidoDetailScreen extends StatelessWidget {
+  final int pedidoId;
+
+  const PedidoDetailScreen({
+    super.key,
+    required this.pedidoId,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<ApiPedidosProvider>(
+      builder: (context, provider, child) {
+        return FutureBuilder<Pedido?>(
+          future: provider.obtenerPedidoPorId(pedidoId),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: Text('Pedido $pedidoId'),
+                ),
+                body: const Center(
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: const Text('Error'),
+                ),
+                body: Center(
+                  child: Text('Error al cargar el pedido: ${snapshot.error}'),
+                ),
+              );
+            }
+
+            final pedido = snapshot.data;
+            if (pedido == null) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: const Text('Pedido no encontrado'),
+                ),
+                body: const Center(
+                  child: Text('El pedido solicitado no existe'),
+                ),
+              );
+            }
+
+            return Scaffold(
+          appBar: AppBar(
+            title: Text('Pedido ${pedido.id}'),
+            actions: [
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  switch (value) {
+                    case 'cambiar_estado':
+                      _mostrarDialogoCambiarEstado(context, pedido, provider);
+                      break;
+                    case 'contactar_cliente':
+                      _contactarCliente(context, pedido);
+                      break;
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'cambiar_estado',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit),
+                        SizedBox(width: 8),
+                        Text('Cambiar estado'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'contactar_cliente',
+                    child: Row(
+                      children: [
+                        Icon(Icons.phone),
+                        SizedBox(width: 8),
+                        Text('Contactar cliente'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Estado y tipo de entrega
+                _buildEstadoCard(context, pedido),
+                const SizedBox(height: 16),
+
+                // Información del cliente
+                _buildClienteCard(context, pedido),
+                const SizedBox(height: 16),
+
+                // Información de entrega
+                _buildEntregaCard(context, pedido),
+                const SizedBox(height: 16),
+
+                // Productos
+                _buildProductosCard(context, pedido),
+                const SizedBox(height: 16),
+
+                // Resumen de pago
+                _buildResumenCard(context, pedido),
+                const SizedBox(height: 16),
+
+                // Observaciones
+                if (pedido.observacionesGenerales != null)
+                  _buildObservacionesCard(context, pedido),
+              ],
+            ),
+          ),
+        );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildEstadoCard(BuildContext context, Pedido pedido) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  color: AppTheme.getEstadoColor(pedido.estado),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Estado del Pedido',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTheme.getEstadoColor(pedido.estado),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    pedido.estadoTexto,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTheme.getTipoEntregaColor(pedido.tipoEntrega),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    pedido.tipoEntregaTexto,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Fecha del pedido',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Text(
+                        pedido.fechaPedido != null
+                            ? DateFormat('dd/MM/yyyy HH:mm')
+                                .format(pedido.fechaPedido!)
+                            : 'Fecha no disponible',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Entrega estimada',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Text(
+                        pedido.fechaEntregaEstimada != null
+                            ? DateFormat('dd/MM/yyyy HH:mm')
+                                .format(pedido.fechaEntregaEstimada!)
+                            : 'Fecha no disponible',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (pedido.estado == 'preparando') ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PreparacionPedidoScreen(
+                          pedidoId: pedido.id,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.assignment),
+                  label: const Text('Preparar pedido'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClienteCard(BuildContext context, Pedido pedido) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.person_outline),
+                const SizedBox(width: 8),
+                Text(
+                  'Información del Cliente',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person),
+              title: Text(pedido.cliente),
+              subtitle: const Text('Cliente'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.email),
+              title: const Text('Contactar cliente'),
+              onTap: () => _contactarCliente(context, pedido),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.phone),
+              title: const Text('Llamar cliente'),
+              onTap: () => _contactarCliente(context, pedido),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEntregaCard(BuildContext context, Pedido pedido) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.local_shipping_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  'Información de Entrega',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.local_shipping),
+              title: Text(pedido.tipoEntregaTexto),
+              subtitle: const Text('Tipo de entrega'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: Text('Franja horaria: ${pedido.franjaHoraria}'),
+            ),
+            if (pedido.repartidor != null) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.delivery_dining),
+                title: Text('Repartidor: ${pedido.repartidor}'),
+                subtitle: pedido.vehiculo != null
+                    ? Text('Vehículo: ${pedido.vehiculo}')
+                    : null,
+              ),
+            ],
+            if (pedido.codigoRecogida != null) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.qr_code),
+                title: Text('Código de recogida: ${pedido.codigoRecogida}'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProductosCard(BuildContext context, Pedido pedido) {
+    // Agrupar productos por categoría
+    final Map<String, List<Producto>> productosPorCategoria = {};
+    for (final producto in pedido.productos) {
+      final categoria = producto.categoria ?? 'Sin categoría';
+      if (!productosPorCategoria.containsKey(categoria)) {
+        productosPorCategoria[categoria] = [];
+      }
+      productosPorCategoria[categoria]!.add(producto);
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.shopping_cart_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  'Productos por Categorías (${pedido.productos.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 2.5,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+              ),
+              itemCount: productosPorCategoria.length,
+              itemBuilder: (context, index) {
+                final categoria = productosPorCategoria.keys.elementAt(index);
+                final productos = productosPorCategoria[categoria]!;
+                final total = productos.length;
+                final subtotal = productos.fold<double>(
+                  0.0,
+                  (sum, producto) => sum + producto.subtotal,
+                );
+
+                return _buildCategoriaCard(
+                  context,
+                  pedido,
+                  categoria,
+                  total,
+                  subtotal,
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoriaCard(
+    BuildContext context,
+    Pedido pedido,
+    String categoria,
+    int totalProductos,
+    double subtotal,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: _getCategoriaColor(categoria).withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: _getCategoriaColor(categoria).withOpacity(0.2),
+          width: 1,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            // Navegar a la pantalla de preparación con la categoría preseleccionada
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => PreparacionPedidoScreen(
+                   pedidoId: pedido.id,
+                   categoriaInicial: categoria,
+                 ),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    // Icono de la categoría
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: _getCategoriaColor(categoria).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        _getCategoriaIcon(categoria),
+                        color: _getCategoriaColor(categoria),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Información de la categoría
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            categoria,
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$totalProductos productos',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: _getCategoriaColor(categoria),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 11,
+                                ),
+                          ),
+                          Text(
+                            '${subtotal.toStringAsFixed(2)} €',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Colors.grey[600],
+                                  fontSize: 10,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _getCategoriaIcon(String categoria) {
+    switch (categoria.toLowerCase()) {
+      case 'lácteos y huevos':
+        return Icons.egg_outlined;
+      case 'frutas y verduras':
+        return Icons.apple_outlined;
+      case 'carnes y pescados':
+        return Icons.restaurant_outlined;
+      case 'panadería y bollería':
+        return Icons.bakery_dining_outlined;
+      case 'bebidas':
+        return Icons.local_drink_outlined;
+      case 'alimentación seca':
+        return Icons.grain_outlined;
+      case 'conservas':
+        return Icons.inventory_2_outlined;
+      case 'aceites y vinagres':
+        return Icons.water_drop_outlined;
+      case 'limpieza':
+        return Icons.cleaning_services_outlined;
+      case 'higiene':
+        return Icons.soap_outlined;
+      default:
+        return Icons.shopping_basket_outlined;
+    }
+  }
+
+  Color _getCategoriaColor(String categoria) {
+    switch (categoria.toLowerCase()) {
+      case 'lácteos y huevos':
+        return Colors.blue;
+      case 'frutas y verduras':
+        return Colors.green;
+      case 'carnes y pescados':
+        return Colors.red;
+      case 'panadería y bollería':
+        return Colors.orange;
+      case 'bebidas':
+        return Colors.cyan;
+      case 'alimentación seca':
+        return Colors.brown;
+      case 'conservas':
+        return Colors.purple;
+      case 'aceites y vinagres':
+        return Colors.amber;
+      case 'limpieza':
+        return Colors.teal;
+      case 'higiene':
+        return Colors.pink;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  Widget _buildProductoItem(BuildContext context, Producto producto) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(Icons.inventory_2_outlined),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  producto.nombre ?? producto.detalles,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Text(
+                  '${producto.marca} - ${producto.categoria}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (producto.observaciones != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    producto.observaciones!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.orange[700],
+                          fontStyle: FontStyle.italic,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                producto.cantidadTexto,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Text(
+                '${producto.subtotal.toStringAsFixed(2)} €',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResumenCard(BuildContext context, Pedido pedido) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.receipt_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  'Resumen de Pago',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _buildResumenRow(
+                'Subtotal productos', pedido.resumen.subtotalProductos ?? 0.0),
+            _buildResumenRow('IVA', pedido.resumen.iva ?? 0.0),
+            if (pedido.resumen.gastoEnvioTotal > 0)
+              _buildResumenRow(
+                  'Gastos de envío', pedido.resumen.gastoEnvioTotal),
+            if (pedido.resumen.descuentoFidelizacion != null &&
+                pedido.resumen.descuentoFidelizacion! > 0)
+              _buildResumenRow('Descuento fidelización',
+                  -pedido.resumen.descuentoFidelizacion!),
+            const Divider(),
+            _buildResumenRow('Total', pedido.resumen.total, isTotal: true),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(
+                  pedido.estadoPago == 'pagado'
+                      ? Icons.check_circle
+                      : Icons.pending,
+                  color: pedido.estadoPago == 'pagado'
+                      ? Colors.green
+                      : Colors.orange,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Método de pago: ${_getMetodoPagoTexto(pedido.metodoPago)}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+            Text(
+              'Estado: ${pedido.estadoPago == 'pagado' ? 'Pagado' : 'Pendiente de pago'}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: pedido.estadoPago == 'pagado'
+                        ? Colors.green
+                        : Colors.orange,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResumenRow(String concepto, double importe,
+      {bool isTotal = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            concepto,
+            style: TextStyle(
+              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+              fontSize: isTotal ? 16 : 14,
+            ),
+          ),
+          Text(
+            '${importe.toStringAsFixed(2)} €',
+            style: TextStyle(
+              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+              fontSize: isTotal ? 16 : 14,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildObservacionesCard(BuildContext context, Pedido pedido) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.note_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  'Observaciones',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              pedido.observacionesGenerales!,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _getMetodoPagoTexto(String metodoPago) {
+    switch (metodoPago.toLowerCase()) {
+      case 'tarjeta_credito':
+        return 'Tarjeta de crédito';
+      case 'efectivo':
+        return 'Efectivo';
+      case 'bizum':
+        return 'Bizum';
+      case 'transferencia':
+        return 'Transferencia';
+      default:
+        return metodoPago;
+    }
+  }
+
+  void _mostrarDialogoCambiarEstado(
+      BuildContext context, Pedido pedido, ApiPedidosProvider provider) {
+    final estados = [
+      'preparando',
+      'listo_recogida',
+      'en_reparto',
+      'entregado',
+      'cancelado',
+    ];
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cambiar Estado'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: estados.map((estado) {
+            return ListTile(
+              title: Text(_getEstadoTexto(estado)),
+              leading: Radio<String>(
+                value: estado,
+                groupValue: pedido.estado,
+                onChanged: (value) {
+                  if (value != null) {
+                    provider.actualizarEstadoPedido(pedido.id, value);
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            'Estado actualizado a ${_getEstadoTexto(value)}'),
+                      ),
+                    );
+                  }
+                },
+              ),
+            );
+          }).toList(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getEstadoTexto(String estado) {
+    switch (estado.toLowerCase()) {
+      case 'preparando':
+        return 'Preparando';
+      case 'listo_recogida':
+        return 'Listo para recogida';
+      case 'en_reparto':
+        return 'En reparto';
+      case 'entregado':
+        return 'Entregado';
+      case 'cancelado':
+        return 'Cancelado';
+      default:
+        return estado;
+    }
+  }
+
+  void _contactarCliente(BuildContext context, Pedido pedido) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Contactar con ${pedido.cliente}',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Icon(Icons.phone),
+              title: const Text('Llamar al cliente'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Implementar llamada telefónica
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('Función de llamada próximamente')),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.email),
+              title: const Text('Enviar email al cliente'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Implementar envío de email
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('Función de email próximamente')),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.message),
+              title: const Text('Enviar WhatsApp'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Implementar WhatsApp
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('Función de WhatsApp próximamente')),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
