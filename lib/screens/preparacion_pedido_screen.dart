@@ -11,6 +11,8 @@ import '../widgets/navegacion_inteligente_widget.dart';
 import '../utils/permissions_helper.dart';
 import '../utils/preparacion_utils.dart';
 import 'diagnostico_permisos_screen.dart';
+import '../services/preparacion_persistence_service.dart';
+import '../models/preparacion_estado.dart';
 
 class PreparacionPedidoScreen extends StatefulWidget {
   final int pedidoId;
@@ -36,10 +38,14 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   Producto? _productoActual;
   bool _modoOptimizado = true;
   final PageController _pageController = PageController();
+  late PreparacionPersistenceService _persistenceService;
+  Map<String, PreparacionEstado> _estadosPreparacion = {};
 
   @override
   void initState() {
     super.initState();
+    _persistenceService = PreparacionPersistenceService();
+    _cargarEstadosGuardados();
     _scannerController = MobileScannerController();
     // Establecer categoría inicial si se proporciona
     if (widget.categoriaInicial != null) {
@@ -54,6 +60,38 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     super.dispose();
   }
 
+  Future<void> _cargarEstadosGuardados() async {
+    try {
+      final estados = await _persistenceService.obtenerEstadosPreparacion(widget.pedidoId);
+      setState(() {
+        _estadosPreparacion = {for (var estado in estados) estado.productoId.toString(): estado};
+      });
+    } catch (e) {
+      print('Error cargando estados: $e');
+    }
+  }
+
+  Future<void> _guardarEstadoProducto(String productoId, String estado, {double? cantidadNoDisponible}) async {
+    try {
+      final estadoPreparacion = PreparacionEstado(
+        id: 0, // Se asignará automáticamente en la base de datos
+        pedidoId: widget.pedidoId,
+        productoId: int.parse(productoId),
+        estado: estado,
+        importeAfectado: cantidadNoDisponible ?? 0.0,
+        timestamp: DateTime.now(),
+      );
+      
+      await _persistenceService.guardarEstadoProducto(estadoPreparacion);
+      
+      setState(() {
+        _estadosPreparacion[productoId] = estadoPreparacion;
+      });
+    } catch (e) {
+      print('Error guardando estado: $e');
+    }
+  }
+
   // Métodos optimizados
   void _scrollToProduct(Producto producto) {
     // Implementar scroll al producto específico
@@ -64,50 +102,52 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   }
 
   void _avanzarSiguienteProducto() {
-      if (_modoOptimizado && _categoriaFiltrada != null) {
-        final pedido = context.read<ApiPedidosProvider>().pedidos
-            .firstWhere((p) => p.id == widget.pedidoId);
-        final siguiente = PreparacionUtils.obtenerSiguienteProducto(
-          pedido.productos,
-          categoriaActual: _categoriaFiltrada,
-        );
-        if (siguiente != null) {
-          setState(() {
-            _productoActual = siguiente;
-          });
-          _scrollToProduct(siguiente);
-        }
-      }
-    }
-  
-    void _marcarMultiplesProductos(
-      ApiPedidosProvider provider,
-      Pedido pedido,
-      List<Producto> productos,
-    ) async {
-      final productosIds = productos.map((p) => p.id.toString()).toList();
-      final success = await PreparacionUtils.marcarMultiplesProductos(
-        provider,
-        pedido.id,
-        productosIds,
-        'despachado',
+    if (_modoOptimizado && _categoriaFiltrada != null) {
+      final pedido = context
+          .read<ApiPedidosProvider>()
+          .pedidos
+          .firstWhere((p) => p.id == widget.pedidoId);
+      final siguiente = PreparacionUtils.obtenerSiguienteProducto(
+        pedido.productos,
+        categoriaActual: _categoriaFiltrada,
       );
-      
-      if (success) {
-        PreparacionUtils.mostrarFeedback(
-          context,
-          'Productos marcados como despachados',
-          TipoFeedback.exito,
-        );
-      } else {
-        PreparacionUtils.mostrarFeedback(
-          context,
-          'Error al marcar algunos productos',
-          TipoFeedback.error,
-        );
+      if (siguiente != null) {
+        setState(() {
+          _productoActual = siguiente;
+        });
+        _scrollToProduct(siguiente);
       }
-      setState(() {});
     }
+  }
+
+  void _marcarMultiplesProductos(
+    ApiPedidosProvider provider,
+    Pedido pedido,
+    List<Producto> productos,
+  ) async {
+    final productosIds = productos.map((p) => p.id.toString()).toList();
+    final success = await PreparacionUtils.marcarMultiplesProductos(
+      provider,
+      pedido.id,
+      productosIds,
+      'despachado',
+    );
+
+    if (success) {
+      PreparacionUtils.mostrarFeedback(
+        context,
+        'Productos marcados como despachados',
+        TipoFeedback.exito,
+      );
+    } else {
+      PreparacionUtils.mostrarFeedback(
+        context,
+        'Error al marcar algunos productos',
+        TipoFeedback.error,
+      );
+    }
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,9 +155,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       builder: (context, provider, child) {
         // Buscar el pedido en la lista local del provider primero
         Pedido? pedido = provider.pedidos.cast<Pedido?>().firstWhere(
-          (p) => p?.id == widget.pedidoId,
-          orElse: () => null,
-        );
+              (p) => p?.id == widget.pedidoId,
+              orElse: () => null,
+            );
 
         // Si no se encuentra localmente, usar FutureBuilder para cargarlo
         if (pedido == null) {
@@ -159,80 +199,79 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     );
   }
 
-  Widget _buildPedidoContent(BuildContext context, ApiPedidosProvider provider, Pedido pedido) {
+  Widget _buildPedidoContent(
+      BuildContext context, ApiPedidosProvider provider, Pedido pedido) {
     return Scaffold(
-          appBar: AppBar(
-            title: Text('Preparar ${pedido.id}'),
-            actions: [
-              // Botón para alternar modo optimizado
-              IconButton(
-                icon: Icon(_modoOptimizado ? Icons.speed : Icons.view_list),
-                tooltip: _modoOptimizado ? 'Modo Clásico' : 'Modo Optimizado',
-                onPressed: () {
-                  setState(() {
-                    _modoOptimizado = !_modoOptimizado;
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        _modoOptimizado 
-                          ? 'Modo optimizado activado' 
-                          : 'Modo clásico activado'
-                      ),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-              ),
-              IconButton(
-                icon: const Icon(Icons.help_outline),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const DiagnosticoPermisosScreen(),
-                    ),
-                  );
-                },
-              ),
-              IconButton(
-                icon:
-                    Icon(_mostrarEscaner ? Icons.list : Icons.qr_code_scanner),
-                onPressed: () async {
-                  if (!_mostrarEscaner) {
-                    final hasPermission = await PermissionsHelper
-                        .requestCameraPermissionWithDialog(context);
-                    if (!hasPermission) return;
-                  }
-                  setState(() {
-                    _mostrarEscaner = !_mostrarEscaner;
-                  });
-                },
-              ),
-            ],
-          ),
-          body: SingleChildScrollView(
-            child: Column(
-              children: [
-                // Información del pedido
-                _buildInfoPedido(pedido),
-                // Progreso de preparación
-                _buildProgresoPreparacion(pedido),
-                // Botones de categorías
-                _buildCategoriasButtons(pedido),
-                // Escáner o lista de productos
-                SizedBox(
-                  height: MediaQuery.of(context).size.height * 0.6,
-                  child: _mostrarEscaner
-                      ? _buildEscaner(context, provider, pedido)
-                      : _buildListaProductos(context, provider, pedido),
+      appBar: AppBar(
+        title: Text('Preparar ${pedido.id}'),
+        actions: [
+          // Botón para alternar modo optimizado
+          IconButton(
+            icon: Icon(_modoOptimizado ? Icons.speed : Icons.view_list),
+            tooltip: _modoOptimizado ? 'Modo Clásico' : 'Modo Optimizado',
+            onPressed: () {
+              setState(() {
+                _modoOptimizado = !_modoOptimizado;
+              });
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(_modoOptimizado
+                      ? 'Modo optimizado activado'
+                      : 'Modo clásico activado'),
+                  duration: const Duration(seconds: 2),
                 ),
-              ],
-            ),
+              );
+            },
           ),
-          floatingActionButton:
-              _buildFloatingActionButton(context, provider, pedido),
-        );
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const DiagnosticoPermisosScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            icon: Icon(_mostrarEscaner ? Icons.list : Icons.qr_code_scanner),
+            onPressed: () async {
+              if (!_mostrarEscaner) {
+                final hasPermission =
+                    await PermissionsHelper.requestCameraPermissionWithDialog(
+                        context);
+                if (!hasPermission) return;
+              }
+              setState(() {
+                _mostrarEscaner = !_mostrarEscaner;
+              });
+            },
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // Información del pedido - OCULTO
+            _buildInfoPedido(pedido),
+            // Progreso de preparación - OCULTO
+            _buildProgresoPreparacion(pedido),
+            // Botones de categorías - OCULTO
+            _buildCategoriasButtons(pedido),
+            // Escáner o lista de productos - PANTALLA COMPLETA
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.85,
+              child: _mostrarEscaner
+                  ? _buildEscaner(context, provider, pedido)
+                  : _buildListaProductos(context, provider, pedido),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton:
+          _buildFloatingActionButton(context, provider, pedido),
+    );
   }
 
   Widget _buildInfoPedido(Pedido pedido) {
@@ -797,12 +836,14 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       BuildContext context, ApiPedidosProvider provider, Pedido pedido) {
     // Filtrar productos por categoría si hay filtro activo
     final productosFiltrados = _categoriaFiltrada != null
-        ? PreparacionUtils.obtenerProductosPorCategoria(pedido.productos, _categoriaFiltrada)
+        ? PreparacionUtils.obtenerProductosPorCategoria(
+            pedido.productos, _categoriaFiltrada)
         : pedido.productos;
 
     // Calcular estadísticas optimizadas
-    final estadisticas = PreparacionUtils.calcularEstadisticasPreparacion(pedido.productos);
-    
+    final estadisticas =
+        PreparacionUtils.calcularEstadisticasPreparacion(pedido.productos);
+
     return Column(
       children: [
         // Widget de navegación inteligente
@@ -893,47 +934,48 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
             itemBuilder: (context, index) {
               final producto = productosFiltrados[index];
               final isSelected = _productoActual?.id == producto.id;
-              
+
               return Container(
                 margin: EdgeInsets.only(
                   bottom: 8,
                   left: isSelected ? 8 : 0,
                   right: isSelected ? 8 : 0,
                 ),
-                decoration: isSelected ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppTheme.primaryColor,
-                    width: 2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryColor.withOpacity(0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ) : null,
+                decoration: isSelected
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.primaryColor,
+                          width: 2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppTheme.primaryColor.withOpacity(0.2),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      )
+                    : null,
                 child: ProductoPreparacionCard(
                   producto: producto,
+                  estadoGuardado: _estadosPreparacion[producto.id.toString()],
+                  onEstadoChanged: (productoId, estado, {double? importeAfectado, String? comentario}) {
+                    _guardarEstadoProducto(
+                      productoId.toString(),
+                      estado,
+                      cantidadNoDisponible: importeAfectado,
+                    );
+                  },
                   onEscanear: () async {
-                    final hasPermission =
-                        await PermissionsHelper.requestCameraPermissionWithDialog(
-                            context);
+                    final hasPermission = await PermissionsHelper
+                        .requestCameraPermissionWithDialog(context);
                     if (!hasPermission) return;
 
                     setState(() {
                       _productoSeleccionadoId = producto.id.toString();
                       _mostrarEscaner = true;
                     });
-                  },
-                  onMarcarDespachado: () {
-                    _marcarProductoDespachado(provider, pedido, producto);
-                    _avanzarSiguienteProducto();
-                  },
-                  onMarcarNoDisponible: () {
-                    _marcarProductoNoDisponible(provider, pedido, producto);
-                    _avanzarSiguienteProducto();
                   },
                   onSustituir: () {
                     _mostrarDialogoSustitucion(
@@ -1044,7 +1086,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                     '✅ Producto escaneado correctamente',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  Text(producto.nombre ?? producto.detalles ?? 'Producto sin nombre'),
+                  Text(producto.nombre ??
+                      producto.detalles ??
+                      'Producto sin nombre'),
                   Text('Código: $codigo', style: const TextStyle(fontSize: 12)),
                 ],
               ),
@@ -1088,7 +1132,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                 children: [
                   const Text('Producto esperado:',
                       style: TextStyle(fontWeight: FontWeight.bold)),
-                  Text(producto.nombre ?? producto.detalles ?? 'Producto sin nombre'),
+                  Text(producto.nombre ??
+                      producto.detalles ??
+                      'Producto sin nombre'),
                   if (producto.codigoBarras != null)
                     Text('Código esperado: ${producto.codigoBarras}'),
                 ],
@@ -1145,7 +1191,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('ℹ️ Producto ya procesado'),
-                  Text(producto.nombre ?? producto.detalles ?? 'Producto sin nombre'),
+                  Text(producto.nombre ??
+                      producto.detalles ??
+                      'Producto sin nombre'),
                   Text('Estado: ${producto.estadoPreparacion}'),
                 ],
               ),
@@ -1230,12 +1278,13 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       codigoBarras: codigoEscaneado,
       fechaEscaneo: DateTime.now(),
     );
-    
+
     if (success) {
       // Mostrar feedback visual
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('✅ ${producto.nombre ?? producto.detalles} marcado como despachado'),
+          content: Text(
+              '✅ ${producto.nombre ?? producto.detalles} marcado como despachado'),
           backgroundColor: AppTheme.successColor,
           duration: const Duration(seconds: 2),
         ),
@@ -1258,7 +1307,7 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     Producto producto,
   ) {
     String observaciones = '';
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -1267,7 +1316,8 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('¿Confirmas que ${producto.nombre ?? producto.detalles ?? 'este producto'} no está disponible?'),
+            Text(
+                '¿Confirmas que ${producto.nombre ?? producto.detalles ?? 'este producto'} no está disponible?'),
             const SizedBox(height: 16),
             TextField(
               decoration: const InputDecoration(
@@ -1292,15 +1342,18 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                 pedido.id,
                 producto.id.toString(),
                 'no_disponible',
-                observaciones: observaciones.isNotEmpty ? observaciones : 'Producto no disponible en stock',
+                observaciones: observaciones.isNotEmpty
+                    ? observaciones
+                    : 'Producto no disponible en stock',
               );
-              
+
               Navigator.pop(context);
-              
+
               if (success) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('✅ ${producto.nombre ?? producto.detalles} marcado como no disponible'),
+                    content: Text(
+                        '✅ ${producto.nombre ?? producto.detalles} marcado como no disponible'),
                     backgroundColor: AppTheme.warningColor,
                     duration: const Duration(seconds: 2),
                   ),
@@ -1308,7 +1361,8 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('❌ Error al marcar producto como no disponible'),
+                    content:
+                        Text('❌ Error al marcar producto como no disponible'),
                     backgroundColor: AppTheme.errorColor,
                     duration: const Duration(seconds: 2),
                   ),
@@ -1339,138 +1393,233 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     final scannerController = MobileScannerController();
     bool isScanning = false;
     bool showScanner = false;
+    bool isLoading = false;
+    String? errorMessage;
 
     showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Sustituir producto'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Producto original: ${producto.nombre ?? producto.detalles ?? 'Producto sin nombre'}'),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: nombreController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del producto sustituto',
+        builder: (context, setState) {
+          return AlertDialog(
+            title: const Text('Sustituir Producto'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Producto original:',
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
-                ),
-                const SizedBox(height: 12),
-                // Campo SKU con botón de escaneo
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: skuController,
-                        decoration: const InputDecoration(
-                          labelText: 'SKU del producto sustituto',
+                  Text(
+                    producto.detalles ?? producto.nombre ?? 'Sin nombre',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  
+                  if (errorMessage != null)
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.red[50],
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red[200]!),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline, color: Colors.red[700], size: 16),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              errorMessage!,
+                              style: TextStyle(color: Colors.red[700], fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  
+                  TextField(
+                    controller: nombreController,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre del producto sustituto *',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (value) {
+                      if (errorMessage != null) {
+                        setState(() {
+                          errorMessage = null;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: skuController,
+                          decoration: const InputDecoration(
+                            labelText: 'SKU del producto sustituto',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.qr_code_scanner),
+                        onPressed: () async {
+                          // Solicitar permisos de cámara si es necesario
+                          final hasPermission = await PermissionsHelper
+                              .requestCameraPermissionWithDialog(context);
+                          if (!hasPermission) return;
+
+                          setState(() {
+                            showScanner = true;
+                            isScanning = true;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  
+                  TextField(
+                    controller: observacionesController,
+                    decoration: const InputDecoration(
+                      labelText: 'Observaciones',
+                      border: OutlineInputBorder(),
+                    ),
+                    maxLines: 2,
+                  ),
+                  
+                  if (showScanner) ..[
+                    const SizedBox(height: 16),
+                    Container(
+                      height: 200,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: MobileScanner(
+                          controller: scannerController,
+                          onDetect: (capture) {
+                            if (!isScanning) return;
+                            
+                            final List<Barcode> barcodes = capture.barcodes;
+                            if (barcodes.isNotEmpty) {
+                              final barcode = barcodes.first;
+                              if (barcode.rawValue != null) {
+                                setState(() {
+                                  skuController.text = barcode.rawValue!;
+                                  showScanner = false;
+                                  isScanning = false;
+                                });
+                                scannerController.stop();
+                              }
+                            }
+                          },
                         ),
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.qr_code_scanner),
-                      onPressed: () async {
-                        // Solicitar permisos de cámara si es necesario
-                        final hasPermission = await PermissionsHelper
-                            .requestCameraPermissionWithDialog(context);
-                        if (!hasPermission) return;
-
-                        setState(() {
-                          showScanner = !showScanner;
-                        });
-                      },
-                      tooltip: 'Escanear código de barras',
-                    ),
-                  ],
-                ),
-                // Mostrar escáner si está activo
-                if (showScanner) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    height: 200,
-                    clipBehavior: Clip.hardEdge,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: MobileScanner(
-                      controller: scannerController,
-                      onDetect: (capture) {
-                        if (!isScanning) {
-                          isScanning = true;
-                          final codigo = capture.barcodes.first.rawValue;
-                          if (codigo != null && codigo.isNotEmpty) {
-                            // Actualizar el campo SKU con el código escaneado
-                            skuController.text = codigo;
-                            // Cerrar el escáner
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () {
                             setState(() {
                               showScanner = false;
+                              isScanning = false;
                             });
-                            // Mostrar mensaje de éxito
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Código escaneado: $codigo'),
-                                backgroundColor: AppTheme.successColor,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                          isScanning = false;
-                        }
-                      },
+                            scannerController.stop();
+                          },
+                          child: const Text('Cancelar escaneo'),
+                        ),
+                      ],
                     ),
-                  ),
+                  ],
                 ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: observacionesController,
-                  decoration: const InputDecoration(
-                    labelText: 'Motivo de la sustitución',
-                    hintText: 'Ej: Producto original agotado',
-                  ),
-                  maxLines: 2,
-                ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                // Liberar recursos del escáner
-                scannerController.dispose();
-                Navigator.pop(context);
-              },
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (nombreController.text.isNotEmpty) {
-                  provider.actualizarEstadoProducto(
-                    pedido.id,
-                    producto.id.toString(),
-                    'sustituido',
-                    productoSustitutoNombre: nombreController.text,
-                    productoSustitutoSku: skuController.text,
-                    observaciones: observacionesController.text,
-                    fechaEscaneo: DateTime.now(),
-                  );
-                  // Liberar recursos del escáner
+            actions: [
+              TextButton(
+                onPressed: isLoading ? null : () {
                   scannerController.dispose();
                   Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          'Producto sustituido por ${nombreController.text}'),
-                      backgroundColor: AppTheme.warningColor,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Sustituir'),
-            ),
-          ],
-        ),
+                },
+                child: const Text('Cancelar'),
+              ),
+              ElevatedButton(
+                onPressed: isLoading ? null : () async {
+                  if (nombreController.text.trim().isEmpty) {
+                    setState(() {
+                      errorMessage = 'El nombre del producto sustituto es obligatorio';
+                    });
+                    return;
+                  }
+                  
+                  setState(() {
+                    isLoading = true;
+                    errorMessage = null;
+                  });
+                  
+                  try {
+                    final success = await provider.actualizarEstadoProducto(
+                      pedido.id,
+                      producto.id.toString(),
+                      'sustituido',
+                      productoSustitutoNombre: nombreController.text.trim(),
+                      productoSustitutoSku: skuController.text.trim().isEmpty 
+                          ? null 
+                          : skuController.text.trim(),
+                      observaciones: observacionesController.text.trim().isEmpty 
+                          ? null 
+                          : observacionesController.text.trim(),
+                      fechaEscaneo: DateTime.now(),
+                    );
+                    
+                    if (success) {
+                      scannerController.dispose();
+                      Navigator.pop(context);
+                      
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Producto sustituido: ${nombreController.text}',
+                          ),
+                          backgroundColor: Colors.orange,
+                          duration: const Duration(seconds: 3),
+                        ),
+                      );
+                    } else {
+                      setState(() {
+                        errorMessage = 'Error al procesar la sustitución';
+                        isLoading = false;
+                      });
+                    }
+                  } catch (e) {
+                    setState(() {
+                      errorMessage = 'Error: $e';
+                      isLoading = false;
+                    });
+                  }
+                },
+                child: isLoading 
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Sustituir'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1518,8 +1667,12 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     );
   }
 
-  Widget _buildSimuladorButton(BuildContext context, ApiPedidosProvider provider,
-      Pedido pedido, String codigo, String nombre) {
+  Widget _buildSimuladorButton(
+      BuildContext context,
+      ApiPedidosProvider provider,
+      Pedido pedido,
+      String codigo,
+      String nombre) {
     return ElevatedButton(
       onPressed: () {
         // Simular escaneo del código

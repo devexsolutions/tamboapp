@@ -6,6 +6,7 @@ import '../models/pedido.dart';
 import '../widgets/pedido_card.dart';
 import '../widgets/estadisticas_card.dart';
 import '../widgets/filtros_widget.dart';
+import 'preparacion_pedido_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -355,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _verDetallePedido(int pedidoId) {
-    context.go('/pedido/$pedidoId');
+    context.go('/preparacion/$pedidoId');
   }
 
   void _actualizarEstado(int pedidoId, String nuevoEstado) {

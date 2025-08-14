@@ -314,16 +314,18 @@ class _RepartoScreenState extends State<RepartoScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.person),
-              title: Text(pedido.cliente.nombre),
-              subtitle: Text(pedido.cliente.telefono),
+              title: Text(pedido.clienteObj?.nombre ?? pedido.cliente),
+              subtitle: pedido.clienteObj?.telefono != null 
+                  ? Text(pedido.clienteObj!.telefono)
+                  : null,
             ),
-            if (pedido.cliente.direccionEntrega != null)
+            if (pedido.clienteObj?.direccionEntrega != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.location_on),
-                title: Text(pedido.cliente.direccionEntrega!.direccionCompleta),
-                subtitle: pedido.cliente.direccionEntrega!.instrucciones != null
-                    ? Text(pedido.cliente.direccionEntrega!.instrucciones!)
+                title: Text(pedido.clienteObj!.direccionEntrega!.direccionCompleta),
+                subtitle: pedido.clienteObj!.direccionEntrega!.instrucciones != null
+                    ? Text(pedido.clienteObj!.direccionEntrega!.instrucciones!)
                     : null,
               ),
           ],
@@ -533,6 +535,9 @@ class _RepartoScreenState extends State<RepartoScreen> {
   }
 
   void _contactarCliente(BuildContext context, Pedido pedido) {
+    final nombreCliente = pedido.clienteObj?.nombre ?? pedido.cliente;
+    final telefonoCliente = pedido.clienteObj?.telefono ?? 'No disponible';
+    
     showModalBottomSheet(
       context: context,
       builder: (context) => Container(
@@ -541,13 +546,13 @@ class _RepartoScreenState extends State<RepartoScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Contactar con ${pedido.cliente.nombre}',
+              'Contactar con $nombreCliente',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),
             ListTile(
               leading: const Icon(Icons.phone),
-              title: Text('Llamar a ${pedido.cliente.telefono}'),
+              title: Text('Llamar a $telefonoCliente'),
               onTap: () {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(

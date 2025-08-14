@@ -1,24 +1,145 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/pedido.dart';
+import '../models/preparacion_estado.dart';
 import '../theme/app_theme.dart';
 
-class ProductoPreparacionCard extends StatelessWidget {
+class ProductoPreparacionCard extends StatefulWidget {
   final Producto producto;
-  final VoidCallback onEscanear;
-  final VoidCallback onMarcarDespachado;
-  final VoidCallback onMarcarNoDisponible;
-  final VoidCallback onSustituir;
-
+  final Function(String, String, {double? importeAfectado, String? comentario})? onEstadoChanged;
+  final PreparacionEstado? estadoGuardado;
+  final VoidCallback? onEscanear;
+  final VoidCallback? onSustituir;
+  
   const ProductoPreparacionCard({
-    super.key,
+    Key? key,
     required this.producto,
-    required this.onEscanear,
-    required this.onMarcarDespachado,
-    required this.onMarcarNoDisponible,
-    required this.onSustituir,
-  });
+    this.onEstadoChanged,
+    this.estadoGuardado,
+    this.onEscanear,
+    this.onSustituir,
+  }) : super(key: key);
+  
+  @override
+  State<ProductoPreparacionCard> createState() => _ProductoPreparacionCardState();
+}
 
+class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
+  String _estadoActual = 'pendiente';
+  double _importeAfectado = 0.0;
+  String? _comentario;
+  
+  @override
+  void initState() {
+    super.initState();
+    // Cargar estado guardado si existe
+    if (widget.estadoGuardado != null) {
+      _estadoActual = widget.estadoGuardado!.estado;
+      _importeAfectado = widget.estadoGuardado!.importeAfectado;
+      _comentario = widget.estadoGuardado!.comentario;
+    } else {
+      // Usar el estado actual del producto si no hay estado guardado
+      _estadoActual = widget.producto.estadoPreparacion ?? 'pendiente';
+    }
+  }
+  
+  void _cambiarEstado(String nuevoEstado) {
+    setState(() {
+      _estadoActual = nuevoEstado;
+      if (nuevoEstado == 'no_disponible') {
+        _importeAfectado = widget.producto.subtotal;
+      } else {
+        _importeAfectado = 0.0;
+      }
+    });
+    
+    widget.onEstadoChanged?.call(
+      widget.producto.id.toString(),
+      nuevoEstado,
+      importeAfectado: _importeAfectado,
+      comentario: _comentario,
+    );
+  }
+  
+  void _mostrarDialogoNoDisponible() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Marcar como No Disponible'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Producto: ${widget.producto.nombre ?? widget.producto.detalles}'),
+            const SizedBox(height: 16),
+            TextField(
+              decoration: const InputDecoration(
+                labelText: 'Comentario (opcional)',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 2,
+              onChanged: (value) {
+                _comentario = value.isEmpty ? null : value;
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _cambiarEstado('no_disponible');
+            },
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+  }
+  
+  void _mostrarDialogoSustitucion() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sustituir Producto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Producto: ${widget.producto.nombre ?? widget.producto.detalles}'),
+            const SizedBox(height: 16),
+            TextField(
+              decoration: const InputDecoration(
+                labelText: 'Comentario de sustitución',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 2,
+              onChanged: (value) {
+                _comentario = value.isEmpty ? null : value;
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _cambiarEstado('sustituido');
+              widget.onSustituir?.call();
+            },
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+  }
+  
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -38,18 +159,16 @@ class ProductoPreparacionCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        producto.nombre ?? producto.detalles,
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  decoration: producto.estaDespachado ||
-                                          producto.estaSustituido
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
+                        widget.producto.nombre ?? widget.producto.detalles,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          decoration: _estadoActual == 'despachado' || _estadoActual == 'sustituido'
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
                       ),
                       Text(
-                        '${producto.marca} - ${producto.cantidadTexto}',
+                        '${widget.producto.marca} - ${widget.producto.cantidadTexto}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
@@ -68,31 +187,31 @@ class ProductoPreparacionCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'SKU: ${producto.sku}',
+                        'SKU: ${widget.producto.sku}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontFamily: 'monospace',
-                            ),
+                          fontFamily: 'monospace',
+                        ),
                       ),
-                      if (producto.fechaCaducidad != null)
+                      if (widget.producto.fechaCaducidad != null)
                         Text(
-                          'Caducidad: ${producto.fechaCaducidad}',
+                          'Caducidad: ${widget.producto.fechaCaducidad}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                     ],
                   ),
                 ),
                 Text(
-                  '${producto.subtotal.toStringAsFixed(2)} €',
+                  '${widget.producto.subtotal.toStringAsFixed(2)} €',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryColor,
-                      ),
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.primaryColor,
+                  ),
                 ),
               ],
             ),
 
             // Observaciones del producto
-            if (producto.observaciones != null) ...[
+            if (widget.producto.observaciones != null) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(8),
@@ -103,15 +222,14 @@ class ProductoPreparacionCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline,
-                        color: Colors.orange[700], size: 16),
+                    Icon(Icons.info_outline, color: Colors.orange[700], size: 16),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        producto.observaciones!,
+                        widget.producto.observaciones!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.orange[700],
-                            ),
+                          color: Colors.orange[700],
+                        ),
                       ),
                     ),
                   ],
@@ -120,7 +238,7 @@ class ProductoPreparacionCard extends StatelessWidget {
             ],
 
             // Información de sustitución
-            if (producto.estaSustituido) ...[
+            if (_estadoActual == 'sustituido') ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(8),
@@ -134,60 +252,51 @@ class ProductoPreparacionCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.swap_horiz,
-                            color: Colors.blue[700], size: 16),
+                        Icon(Icons.swap_horiz, color: Colors.blue[700], size: 16),
                         const SizedBox(width: 8),
                         Text(
-                          'Sustituido por:',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.blue[700],
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                          'Sustituido',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Colors.blue[700],
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      producto.productoSustitutoNombre ?? 'Producto sustituto',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.blue[700],
-                          ),
-                    ),
-                    if (producto.productoSustitutoSku != null)
+                    if (_comentario != null) ...[
+                      const SizedBox(height: 4),
                       Text(
-                        'SKU: ${producto.productoSustitutoSku}',
+                        _comentario!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.blue[700],
-                              fontFamily: 'monospace',
-                            ),
+                          color: Colors.blue[700],
+                        ),
                       ),
+                    ],
                   ],
                 ),
               ),
             ],
 
-            // Observaciones de preparación
-            if (producto.observacionesPreparacion != null) ...[
+            // Comentarios de no disponible
+            if (_estadoActual == 'no_disponible' && _comentario != null) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.grey[50],
+                  color: Colors.red[50],
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey[300]!),
+                  border: Border.all(color: Colors.red[200]!),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.note_outlined,
-                        color: Colors.grey[600], size: 16),
+                    Icon(Icons.info_outline, color: Colors.red[700], size: 16),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        producto.observacionesPreparacion!,
+                        _comentario!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.grey[600],
-                            ),
+                          color: Colors.red[700],
+                        ),
                       ),
                     ),
                   ],
@@ -196,31 +305,30 @@ class ProductoPreparacionCard extends StatelessWidget {
             ],
 
             // Información de escaneo
-            if (producto.fechaEscaneo != null) ...[
+            if (widget.producto.fechaEscaneo != null) ...[
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Icon(Icons.qr_code_scanner,
-                      size: 16, color: Colors.grey[600]),
+                  Icon(Icons.qr_code_scanner, size: 16, color: Colors.grey[600]),
                   const SizedBox(width: 4),
                   Text(
-                    'Escaneado: ${DateFormat('dd/MM HH:mm').format(producto.fechaEscaneo!)}',
+                    'Escaneado: ${DateFormat('dd/MM HH:mm').format(widget.producto.fechaEscaneo!)}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.grey[600],
-                        ),
+                      color: Colors.grey[600],
+                    ),
                   ),
                 ],
               ),
             ],
 
             // Botones de acción
-            if (producto.estaPendiente) ...[
+            if (_estadoActual == 'pendiente') ...[
               const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: onEscanear,
+                      onPressed: widget.onEscanear,
                       icon: const Icon(Icons.qr_code_scanner, size: 16),
                       label: const Text('Escanear'),
                       style: OutlinedButton.styleFrom(
@@ -232,7 +340,7 @@ class ProductoPreparacionCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: onMarcarDespachado,
+                      onPressed: () => _cambiarEstado('despachado'),
                       icon: const Icon(Icons.check, size: 16),
                       label: const Text('Marcar'),
                       style: OutlinedButton.styleFrom(
@@ -248,7 +356,7 @@ class ProductoPreparacionCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: onSustituir,
+                      onPressed: _mostrarDialogoSustitucion,
                       icon: const Icon(Icons.swap_horiz, size: 16),
                       label: const Text('Sustituir'),
                       style: OutlinedButton.styleFrom(
@@ -260,7 +368,7 @@ class ProductoPreparacionCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: onMarcarNoDisponible,
+                      onPressed: _mostrarDialogoNoDisponible,
                       icon: const Icon(Icons.close, size: 16),
                       label: const Text('No disponible'),
                       style: OutlinedButton.styleFrom(
@@ -282,7 +390,7 @@ class ProductoPreparacionCard extends StatelessWidget {
     IconData icon;
     Color color;
 
-    switch (producto.estadoPreparacion) {
+    switch (_estadoActual) {
       case 'despachado':
         icon = Icons.check_circle;
         color = AppTheme.successColor;
@@ -307,7 +415,7 @@ class ProductoPreparacionCard extends StatelessWidget {
     String texto;
     Color color;
 
-    switch (producto.estadoPreparacion) {
+    switch (_estadoActual) {
       case 'despachado':
         texto = 'Despachado';
         color = AppTheme.successColor;

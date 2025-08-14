@@ -305,3 +305,6 @@ class PedidoCard extends StatelessWidget {
         (pedido.estado == 'preparando' || pedido.estado == 'en_reparto');
   }
 }
+
+// En los botones de acción, cambiar texto de "Ver Detalle" a "Preparar"
+// Y cambiar el ícono de Icons.visibility a Icons.kitchen

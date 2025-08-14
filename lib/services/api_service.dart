@@ -547,6 +547,91 @@ class ApiService {
       return ApiException(message: 'Error desconocido: $error', statusCode: 0);
     }
   }
+
+  // SUSTITUCIONES
+
+  Future<Map<String, dynamic>> createSustitucion({
+    required int idSustituido,
+    required int idSustituto,
+    required int idEnvio,
+    required double cantidad,
+    required double precio,
+    required double iva,
+  }) async {
+    try {
+      final body = json.encode({
+        'id_sustituido': idSustituido,
+        'id_sustituto': idSustituto,
+        'id_envio': idEnvio,
+        'cantidad': cantidad,
+        'precio': precio,
+        'iva': iva,
+      });
+
+      _logRequest('POST', '$baseUrl/sustituciones', _headers, body);
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/sustituciones'),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('createSustitucion', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getSustitucionesByEnvio(int idEnvio) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/sustituciones/envio/$idEnvio'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getSustitucionesByEnvio', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> updateSustitucion(
+    int id,
+    Map<String, dynamic> data,
+  ) async {
+    try {
+      final body = json.encode(data);
+
+      _logRequest('PUT', '$baseUrl/sustituciones/$id', _headers, body);
+
+      final response = await http.put(
+        Uri.parse('$baseUrl/sustituciones/$id'),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('updateSustitucion', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> deleteSustitucion(int id) async {
+    try {
+      final response = await http.delete(
+        Uri.parse('$baseUrl/sustituciones/$id'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('deleteSustitucion', e);
+      throw _handleError(e);
+    }
+  }
 }
 
 // Excepción personalizada para errores de API

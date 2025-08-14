@@ -315,6 +315,161 @@ class ApiPedidosProvider with ChangeNotifier {
     }
   }
 
+  // Actualizar estado de producto con soporte para sustituciones
+  Future<bool> actualizarEstadoProducto(
+    int pedidoId,
+    String productoId,
+    String nuevoEstado, {
+    String? codigoBarras,
+    DateTime? fechaEscaneo,
+    String? productoSustitutoNombre,
+    String? productoSustitutoSku,
+    String? observaciones,
+    double? cantidadNoDisponible,
+  }) async {
+    try {
+      // Si es una sustitución, crear el registro en la API
+      if (nuevoEstado == 'sustituido' && 
+          productoSustitutoNombre != null && 
+          productoSustitutoNombre.isNotEmpty) {
+        
+        // Buscar el producto sustituto por SKU o nombre
+        final productoSustituto = await _buscarProductoSustituto(
+          productoSustitutoSku ?? productoSustitutoNombre
+        );
+        
+        if (productoSustituto != null) {
+          // Obtener datos del pedido para el idEnvio
+          final pedido = _pedidos.firstWhere((p) => p.id == pedidoId);
+          final producto = pedido.productos.firstWhere(
+            (p) => p.id.toString() == productoId
+          );
+          
+          // Crear la sustitución en la API
+          final response = await _apiService.createSustitucion(
+            idSustituido: producto.idProducto,
+            idSustituto: productoSustituto['id_producto'],
+            idEnvio: pedido.idEnvio ?? 0,
+            cantidad: producto.cantidad,
+            precio: productoSustituto['precio'] ?? producto.precioUnidad,
+            iva: productoSustituto['iva'] ?? producto.iva,
+          );
+          
+          if (response['success'] == true) {
+            print('✅ Sustitución creada exitosamente: ${response['id']}');
+          }
+        }
+      }
+      
+      // Actualizar localmente (mantener la lógica existente)
+      final index = _pedidos.indexWhere((p) => p.id == pedidoId);
+      if (index != -1) {
+        final pedido = _pedidos[index];
+        final productos = List<Producto>.from(pedido.productos);
+        
+        final productoIndex = productos.indexWhere((p) => p.id.toString() == productoId);
+        if (productoIndex != -1) {
+          final producto = productos[productoIndex];
+          
+          // Crear producto actualizado
+          final productoActualizado = Producto(
+            id: producto.id,
+            idPedido: producto.idPedido,
+            idProducto: producto.idProducto,
+            detalles: producto.detalles,
+            cantidad: producto.cantidad,
+            precioUnidad: producto.precioUnidad,
+            iva: producto.iva,
+            subtotal: producto.subtotal,
+            accionCompra: producto.accionCompra,
+            servido: producto.servido,
+            referencia: producto.referencia,
+            textoWeb: producto.textoWeb,
+            idTambo: producto.idTambo,
+            // Campos opcionales
+            nombre: producto.nombre,
+            sku: producto.sku,
+            categoria: producto.categoria,
+            subcategoria: producto.subcategoria,
+            marca: producto.marca,
+            unidadMedida: producto.unidadMedida,
+            precioUnitario: producto.precioUnitario,
+            estadoPreparacion: nuevoEstado,
+            codigoBarras: codigoBarras ?? producto.codigoBarras,
+            observaciones: observaciones ?? producto.observaciones,
+            fechaEscaneo: fechaEscaneo ?? producto.fechaEscaneo,
+            productoSustitutoNombre: productoSustitutoNombre,
+            productoSustitutoSku: productoSustitutoSku,
+          );
+          
+          productos[productoIndex] = productoActualizado;
+          
+          // Crear pedido actualizado
+          final pedidoActualizado = Pedido(
+            id: pedido.id,
+            cliente: pedido.cliente,
+            estado: pedido.estado,
+            tipoEntrega: pedido.tipoEntrega,
+            total: pedido.total,
+            metodoPago: pedido.metodoPago,
+            productos: productos,
+            resumen: pedido.resumen,
+            // Campos opcionales
+            idEnvio: pedido.idEnvio,
+            estadoDesc: pedido.estadoDesc,
+            observaciones: pedido.observaciones,
+            franja: pedido.franja,
+            fechaPedido: pedido.fechaPedido,
+            fechaEntregaEstimada: pedido.fechaEntregaEstimada,
+            franjaHoraria: pedido.franjaHoraria,
+            clienteObj: pedido.clienteObj,
+            observacionesGenerales: pedido.observacionesGenerales,
+            estadoPago: pedido.estadoPago,
+            repartidor: pedido.repartidor,
+            vehiculo: pedido.vehiculo,
+            codigoRecogida: pedido.codigoRecogida,
+            tiempoEstimadoLlegada: pedido.tiempoEstimadoLlegada,
+          );
+          
+          _pedidos[index] = pedidoActualizado;
+          _aplicarFiltros();
+          notifyListeners();
+        }
+      }
+      
+      return true;
+    } catch (e) {
+      _error = 'Error al actualizar producto: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Buscar producto sustituto por SKU o nombre
+  Future<Map<String, dynamic>?> _buscarProductoSustituto(String query) async {
+    try {
+      final productos = await _apiService.searchProductos(query);
+      if (productos.isNotEmpty) {
+        return productos.first;
+      }
+      return null;
+    } catch (e) {
+      print('❌ Error al buscar producto sustituto: $e');
+      return null;
+    }
+  }
+
+  // Obtener sustituciones de un envío
+  Future<List<Map<String, dynamic>>> obtenerSustituciones(int idEnvio) async {
+    try {
+      final response = await _apiService.getSustitucionesByEnvio(idEnvio);
+      return List<Map<String, dynamic>>.from(response['sustituciones'] ?? []);
+    } catch (e) {
+      print('❌ Error al obtener sustituciones: $e');
+      return [];
+    }
+  }
+
   // Aplicar filtros
   void aplicarFiltroEstado(String estado) {
     _filtroEstado = estado;
@@ -474,110 +629,8 @@ class ApiPedidosProvider with ChangeNotifier {
     }).toList();
   }
 
-  // Refrescar datos (alias para refresh)
-  Future<void> refrescar() async {
-    await refresh();
-  }
-
   // Refrescar datos
   Future<void> refresh() async {
     await cargarPedidos(refresh: true);
-  }
-
-  // Actualizar estado de producto (implementación temporal)
-  Future<bool> actualizarEstadoProducto(
-    int pedidoId,
-    String productoId,
-    String nuevoEstado, {
-    String? codigoBarras,
-    DateTime? fechaEscaneo,
-    String? productoSustitutoNombre,
-    String? productoSustitutoSku,
-    String? observaciones,
-  }) async {
-    try {
-      // TODO: Implementar llamada a API cuando esté disponible
-      // Por ahora, actualizar localmente
-      final index = _pedidos.indexWhere((p) => p.id == pedidoId);
-      if (index != -1) {
-        final pedido = _pedidos[index];
-        final productos = List<Producto>.from(pedido.productos);
-        
-        final productoIndex = productos.indexWhere((p) => p.id.toString() == productoId);
-        if (productoIndex != -1) {
-          final producto = productos[productoIndex];
-          
-          // Crear producto actualizado
-          final productoActualizado = Producto(
-            id: producto.id,
-            idPedido: producto.idPedido,
-            idProducto: producto.idProducto,
-            detalles: producto.detalles,
-            cantidad: producto.cantidad,
-            precioUnidad: producto.precioUnidad,
-            iva: producto.iva,
-            subtotal: producto.subtotal,
-            accionCompra: producto.accionCompra,
-            servido: producto.servido,
-            referencia: producto.referencia,
-            textoWeb: producto.textoWeb,
-            idTambo: producto.idTambo,
-            // Campos opcionales
-            nombre: producto.nombre,
-            sku: producto.sku,
-            categoria: producto.categoria,
-            subcategoria: producto.subcategoria,
-            marca: producto.marca,
-            unidadMedida: producto.unidadMedida,
-            precioUnitario: producto.precioUnitario,
-            estadoPreparacion: nuevoEstado,
-            codigoBarras: codigoBarras ?? producto.codigoBarras,
-            observaciones: observaciones ?? producto.observaciones,
-            fechaEscaneo: fechaEscaneo ?? producto.fechaEscaneo,
-            productoSustitutoNombre: productoSustitutoNombre,
-            productoSustitutoSku: productoSustitutoSku,
-          );
-          
-          productos[productoIndex] = productoActualizado;
-          
-          // Crear pedido actualizado
-          final pedidoActualizado = Pedido(
-            id: pedido.id,
-            cliente: pedido.cliente,
-            estado: pedido.estado,
-            tipoEntrega: pedido.tipoEntrega,
-            total: pedido.total,
-            metodoPago: pedido.metodoPago,
-            productos: productos,
-            resumen: pedido.resumen,
-            // Campos opcionales
-            idEnvio: pedido.idEnvio,
-            estadoDesc: pedido.estadoDesc,
-            observaciones: pedido.observaciones,
-            franja: pedido.franja,
-            fechaPedido: pedido.fechaPedido,
-            fechaEntregaEstimada: pedido.fechaEntregaEstimada,
-            franjaHoraria: pedido.franjaHoraria,
-            clienteObj: pedido.clienteObj,
-            observacionesGenerales: pedido.observacionesGenerales,
-            estadoPago: pedido.estadoPago,
-            repartidor: pedido.repartidor,
-            vehiculo: pedido.vehiculo,
-            codigoRecogida: pedido.codigoRecogida,
-            tiempoEstimadoLlegada: pedido.tiempoEstimadoLlegada,
-          );
-          
-          _pedidos[index] = pedidoActualizado;
-          _aplicarFiltros();
-          notifyListeners();
-        }
-      }
-      
-      return true;
-    } catch (e) {
-      _error = 'Error al actualizar producto: $e';
-      notifyListeners();
-      return false;
-    }
   }
 }

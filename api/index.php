@@ -21,6 +21,7 @@ require_once 'controllers/ClientesController.php';
 require_once 'controllers/ProductosController.php';
 require_once 'controllers/EstadisticasController.php';
 require_once 'controllers/CategoriasController.php';
+require_once 'controllers/SustitucionesController.php';
 
 // Inicializar logger
 Logger::init();
@@ -57,6 +58,9 @@ try {
             break;
         case 'categorias':
             $controller = new CategoriasController($database);
+            break;
+        case 'sustituciones':
+            $controller = new SustitucionesController();
             break;
         default:
             http_response_code(404);

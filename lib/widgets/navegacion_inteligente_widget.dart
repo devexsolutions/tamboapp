@@ -11,7 +11,7 @@ class NavegacionInteligenteWidget extends StatefulWidget {
   final Function(String) onCategoriaSeleccionada;
   final Function(Producto) onProductoSeleccionado;
   final Function() onMostrarTodos;
-  
+
   const NavegacionInteligenteWidget({
     super.key,
     required this.pedido,
@@ -21,14 +21,16 @@ class NavegacionInteligenteWidget extends StatefulWidget {
     required this.onProductoSeleccionado,
     required this.onMostrarTodos,
   });
-  
+
   @override
-  State<NavegacionInteligenteWidget> createState() => _NavegacionInteligenteWidgetState();
+  State<NavegacionInteligenteWidget> createState() =>
+      _NavegacionInteligenteWidgetState();
 }
 
-class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidget> {
+class _NavegacionInteligenteWidgetState
+    extends State<NavegacionInteligenteWidget> {
   bool _mostrarNavegacionAvanzada = false;
-  
+
   @override
   Widget build(BuildContext context) {
     final categorias = _obtenerCategorias();
@@ -39,7 +41,7 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
             estadoFiltro: 'pendiente',
           )
         : <Producto>[];
-    
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -58,7 +60,7 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Encabezado con toggle de navegación avanzada
-          Row(
+          /* Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
@@ -89,16 +91,16 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                 ],
               ),
             ],
-          ),
-          
+          ),*/
+
           // Navegación por categorías
-          if (categorias.isNotEmpty) ...[
+          /* if (categorias.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
               'Categorías',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
+                    fontWeight: FontWeight.w500,
+                  ),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -108,9 +110,10 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                 itemCount: categorias.length,
                 itemBuilder: (context, index) {
                   final categoria = categorias[index];
-                  final isSelected = categoria['nombre'] == widget.categoriaActual;
+                  final isSelected =
+                      categoria['nombre'] == widget.categoriaActual;
                   final pendientes = categoria['pendientes'] as int;
-                  
+
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: FilterChip(
@@ -122,15 +125,20 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                           if (pendientes > 0) ...[
                             const SizedBox(width: 4),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: isSelected ? Colors.white : AppTheme.primaryColor,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppTheme.primaryColor,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 pendientes.toString(),
                                 style: TextStyle(
-                                  color: isSelected ? AppTheme.primaryColor : Colors.white,
+                                  color: isSelected
+                                      ? AppTheme.primaryColor
+                                      : Colors.white,
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -151,22 +159,23 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                 },
               ),
             ),
-          ],
-          
+          ],*/
+
           // Navegación avanzada
           if (_mostrarNavegacionAvanzada) ...[
             const SizedBox(height: 16),
             _buildNavegacionAvanzada(productosCategoria),
           ],
-          
+
           // Navegación rápida por productos de la categoría actual
-          if (widget.categoriaActual != null && productosCategoria.isNotEmpty) ...[
+          if (widget.categoriaActual != null &&
+              productosCategoria.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(
               'Productos en ${widget.categoriaActual}',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
+                    fontWeight: FontWeight.w500,
+                  ),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -177,7 +186,7 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                 itemBuilder: (context, index) {
                   final producto = productosCategoria[index];
                   final isSelected = producto.id == widget.productoActual?.id;
-                  
+
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GestureDetector(
@@ -186,12 +195,12 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                         width: 120,
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: isSelected 
+                          color: isSelected
                               ? AppTheme.primaryColor.withOpacity(0.1)
                               : Colors.grey[100],
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: isSelected 
+                            color: isSelected
                                 ? AppTheme.primaryColor
                                 : Colors.grey[300]!,
                             width: isSelected ? 2 : 1,
@@ -202,10 +211,17 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                           children: [
                             Text(
                               producto.nombreParaMostrar,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                color: isSelected ? AppTheme.primaryColor : null,
-                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: isSelected
+                                        ? AppTheme.primaryColor
+                                        : null,
+                                  ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -220,9 +236,12 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
                                 const SizedBox(width: 2),
                                 Text(
                                   '${producto.cantidad.toInt()}',
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.grey[600],
-                                  ),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Colors.grey[600],
+                                      ),
                                 ),
                               ],
                             ),
@@ -239,10 +258,11 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
       ),
     );
   }
-  
+
   Widget _buildNavegacionAvanzada(List<Producto> productosCategoria) {
-    final estadisticas = PreparacionUtils.calcularEstadisticasPreparacion(widget.pedido.productos);
-    
+    final estadisticas = PreparacionUtils.calcularEstadisticasPreparacion(
+        widget.pedido.productos);
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -258,12 +278,12 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
           Text(
             'Navegación Avanzada',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w500,
-              color: Colors.blue[700],
-            ),
+                  fontWeight: FontWeight.w500,
+                  color: Colors.blue[700],
+                ),
           ),
           const SizedBox(height: 8),
-          
+
           // Botones de navegación rápida
           Wrap(
             spacing: 8,
@@ -299,9 +319,9 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
               ),
             ],
           ),
-          
+
           const SizedBox(height: 12),
-          
+
           // Estadísticas rápidas
           Row(
             children: [
@@ -334,7 +354,7 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
       ),
     );
   }
-  
+
   Widget _buildBotonNavegacion({
     required IconData icono,
     required String texto,
@@ -355,7 +375,7 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
       ),
     );
   }
-  
+
   Widget _buildEstadisticaRapida(String titulo, String valor, Color color) {
     return Container(
       padding: const EdgeInsets.all(8),
@@ -384,61 +404,65 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
       ),
     );
   }
-  
+
   List<Map<String, dynamic>> _obtenerCategorias() {
     final Map<String, int> categoriasPendientes = {};
-    
+
     for (final producto in widget.pedido.productos) {
       if (producto.estaPendiente && producto.categoria != null) {
-        categoriasPendientes[producto.categoria!] = 
+        categoriasPendientes[producto.categoria!] =
             (categoriasPendientes[producto.categoria!] ?? 0) + 1;
       }
     }
-    
+
     return categoriasPendientes.entries
         .map((entry) => {
               'nombre': entry.key,
               'pendientes': entry.value,
             })
         .toList()
-      ..sort((a, b) => (b['pendientes'] as int).compareTo(a['pendientes'] as int));
+      ..sort(
+          (a, b) => (b['pendientes'] as int).compareTo(a['pendientes'] as int));
   }
-  
+
   int _contarProductosUrgentes() {
     // Productos con cantidad alta o características especiales
     return widget.pedido.productos
         .where((p) => p.estaPendiente && (p.cantidad > 5 || p.necesitaAtencion))
         .length;
   }
-  
+
   int _contarProductosConObservaciones() {
     return widget.pedido.productos
-        .where((p) => p.estaPendiente && p.observaciones != null && p.observaciones!.isNotEmpty)
+        .where((p) =>
+            p.estaPendiente &&
+            p.observaciones != null &&
+            p.observaciones!.isNotEmpty)
         .length;
   }
-  
+
   int _contarProductosProximosVencer() {
     final ahora = DateTime.now();
-    return widget.pedido.productos
-        .where((p) {
-          if (!p.estaPendiente || p.fechaCaducidad == null) return false;
-          try {
-            final fechaCaducidad = DateTime.parse(p.fechaCaducidad!);
-            final diferencia = fechaCaducidad.difference(ahora).inDays;
-            return diferencia <= 7 && diferencia >= 0;
-          } catch (e) {
-            return false;
-          }
-        })
-        .length;
+    return widget.pedido.productos.where((p) {
+      if (!p.estaPendiente || p.fechaCaducidad == null) return false;
+      try {
+        final fechaCaducidad = DateTime.parse(p.fechaCaducidad!);
+        final diferencia = fechaCaducidad.difference(ahora).inDays;
+        return diferencia <= 7 && diferencia >= 0;
+      } catch (e) {
+        return false;
+      }
+    }).length;
   }
-  
+
   int _contarProductosSinCodigo() {
     return widget.pedido.productos
-        .where((p) => p.estaPendiente && (p.codigoBarras == null || p.codigoBarras!.isEmpty))
+        .where((p) =>
+            p.estaPendiente &&
+            (p.codigoBarras == null || p.codigoBarras!.isEmpty))
         .length;
   }
-  
+
   void _navegarAProductosUrgentes() {
     final urgentes = widget.pedido.productos
         .where((p) => p.estaPendiente && (p.cantidad > 5 || p.necesitaAtencion))
@@ -447,38 +471,41 @@ class _NavegacionInteligenteWidgetState extends State<NavegacionInteligenteWidge
       widget.onProductoSeleccionado(urgentes.first);
     }
   }
-  
+
   void _navegarAProductosConObservaciones() {
     final conObservaciones = widget.pedido.productos
-        .where((p) => p.estaPendiente && p.observaciones != null && p.observaciones!.isNotEmpty)
+        .where((p) =>
+            p.estaPendiente &&
+            p.observaciones != null &&
+            p.observaciones!.isNotEmpty)
         .toList();
     if (conObservaciones.isNotEmpty) {
       widget.onProductoSeleccionado(conObservaciones.first);
     }
   }
-  
+
   void _navegarAProductosProximosVencer() {
     final ahora = DateTime.now();
-    final proximosVencer = widget.pedido.productos
-        .where((p) {
-          if (!p.estaPendiente || p.fechaCaducidad == null) return false;
-          try {
-            final fechaCaducidad = DateTime.parse(p.fechaCaducidad!);
-            final diferencia = fechaCaducidad.difference(ahora).inDays;
-            return diferencia <= 7 && diferencia >= 0;
-          } catch (e) {
-            return false;
-          }
-        })
-        .toList();
+    final proximosVencer = widget.pedido.productos.where((p) {
+      if (!p.estaPendiente || p.fechaCaducidad == null) return false;
+      try {
+        final fechaCaducidad = DateTime.parse(p.fechaCaducidad!);
+        final diferencia = fechaCaducidad.difference(ahora).inDays;
+        return diferencia <= 7 && diferencia >= 0;
+      } catch (e) {
+        return false;
+      }
+    }).toList();
     if (proximosVencer.isNotEmpty) {
       widget.onProductoSeleccionado(proximosVencer.first);
     }
   }
-  
+
   void _navegarAProductosSinCodigo() {
     final sinCodigo = widget.pedido.productos
-        .where((p) => p.estaPendiente && (p.codigoBarras == null || p.codigoBarras!.isEmpty))
+        .where((p) =>
+            p.estaPendiente &&
+            (p.codigoBarras == null || p.codigoBarras!.isEmpty))
         .toList();
     if (sinCodigo.isNotEmpty) {
       widget.onProductoSeleccionado(sinCodigo.first);
