@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:provider/provider.dart';
 import '../models/pedido.dart';
 import '../models/preparacion_estado.dart';
 import '../theme/app_theme.dart';
+import '../providers/api_pedidos_provider.dart';
+import '../utils/permissions_helper.dart';
+import 'preparacion_pedido/sustitucion_dialog_widget.dart'; // NUEVA IMPORTACIÓN
 
 class ProductoPreparacionCard extends StatefulWidget {
   final Producto producto;
@@ -40,6 +45,22 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
     } else {
       // Usar el estado actual del producto si no hay estado guardado
       _estadoActual = widget.producto.estadoPreparacion ?? 'pendiente';
+    }
+  }
+  
+  @override
+  void didUpdateWidget(ProductoPreparacionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    
+    // Sincronizar estado local cuando el producto cambia desde el provider
+    if (oldWidget.producto.estadoPreparacion != widget.producto.estadoPreparacion) {
+      setState(() {
+        _estadoActual = widget.producto.estadoPreparacion ?? 'pendiente';
+        // Resetear importe afectado si el estado cambió externamente
+        if (_estadoActual != 'no_disponible') {
+          _importeAfectado = 0.0;
+        }
+      });
     }
   }
   
@@ -101,43 +122,34 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
   }
   
   void _mostrarDialogoSustitucion() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sustituir Producto'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Producto: ${widget.producto.nombre ?? widget.producto.detalles}'),
-            const SizedBox(height: 16),
-            TextField(
-              decoration: const InputDecoration(
-                labelText: 'Comentario de sustitución',
-                border: OutlineInputBorder(),
-              ),
-              maxLines: 2,
-              onChanged: (value) {
-                _comentario = value.isEmpty ? null : value;
-              },
-            ),
-          ],
+    // Necesitamos obtener el pedido desde el contexto
+    final provider = Provider.of<ApiPedidosProvider>(context, listen: false);
+    
+    // Buscar el pedido que contiene este producto
+    Pedido? pedidoEncontrado;
+    for (final pedido in provider.pedidos) {
+      if (pedido.productos.any((p) => p.id == widget.producto.id)) {
+        pedidoEncontrado = pedido;
+        break;
+      }
+    }
+    
+    if (pedidoEncontrado != null) {
+      // Usar la implementación completa del diálogo
+      SustitucionDialogWidget.mostrar(
+        context,
+        provider,
+        pedidoEncontrado,
+        widget.producto,
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: No se pudo encontrar el pedido'),
+          backgroundColor: Colors.red,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _cambiarEstado('sustituido');
-              widget.onSustituir?.call();
-            },
-            child: const Text('Confirmar'),
-          ),
-        ],
-      ),
-    );
+      );
+    }
   }
   
   @override

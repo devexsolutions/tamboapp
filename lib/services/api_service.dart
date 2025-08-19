@@ -398,14 +398,22 @@ class ApiService {
 
   Future<List<dynamic>> searchProductos(String query) async {
     try {
+      print('🚀 TRAZA: Construyendo URL de búsqueda');
       final uri = Uri.parse('$baseUrl/productos/search').replace(
         queryParameters: {'q': query},
       );
+      print('🌐 TRAZA: URL final: $uri');
+
+      print('📡 TRAZA: Enviando petición HTTP GET');
       final response = await http.get(uri, headers: _headers);
+      print('📥 TRAZA: Respuesta recibida - Status: ${response.statusCode}');
 
       final data = _handleResponse(response);
+      print(
+          '📊 TRAZA: Datos procesados: ${data['productos']?.length ?? 0} productos');
       return data['productos'] ?? [];
     } catch (e) {
+      print('💥 TRAZA: Error en API Service: $e');
       throw _handleError(e);
     }
   }
@@ -424,17 +432,17 @@ class ApiService {
   }
 
   // CATEGORÍAS
-  
+
   Future<Map<String, dynamic>> getCategorias() async {
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/categorias'),
         headers: _headers,
       );
-      
+
       _logRequest('GET', '$baseUrl/categorias', _headers);
       _logResponse(response);
-      
+
       return _handleResponse(response);
     } catch (e) {
       _logError('getCategorias', e);
@@ -560,13 +568,21 @@ class ApiService {
   }) async {
     try {
       final body = json.encode({
-        'id_sustituido': idSustituido,
-        'id_sustituto': idSustituto,
-        'id_envio': idEnvio,
-        'cantidad': cantidad,
-        'precio': precio,
-        'iva': iva,
+        'id_sustituido': idSustituido, // ID del producto original
+        'id_sustituto': idSustituto, // ID del producto sustituto
+        'id_envio': idEnvio, // ID del envío
+        'cantidad': cantidad, // Cantidad a sustituir
+        'precio': precio, // Precio del producto sustituto
+        'iva': iva, // IVA del producto sustituto
       });
+
+      print('✅ Contenido body que envío: ${body}');
+      print('   Producto sustituido: ${idSustituido}');
+      print('   Producto sustituto: ${idSustituto}');
+      print('   Cantidad: ${cantidad}');
+      print('   Id Envio: ${idEnvio}');
+      print('   Precio: ${precio}');
+      print('   iva: ${iva}');
 
       _logRequest('POST', '$baseUrl/sustituciones', _headers, body);
 

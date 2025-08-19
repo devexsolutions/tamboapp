@@ -48,13 +48,50 @@ class SustitucionesController {
                     errorResponse("Campo requerido: $field", 400);
                 }
             }
-
+    
+            // Validar que el producto sustituido existe
+            $stmt_sustituido = $this->db->prepare("SELECT id_producto, nombre, activo FROM azu_productos WHERE id_producto = ?");
+            $stmt_sustituido->execute([$input['id_sustituido']]);
+            $producto_sustituido = $stmt_sustituido->fetch();
+            
+            if (!$producto_sustituido) {
+                errorResponse('El producto a sustituir no existe en la base de datos', 404);
+            }
+            
+            if ($producto_sustituido['activo'] != 1) {
+                errorResponse('El producto a sustituir no está activo', 400);
+            }
+    
+            // Validar que el producto sustituto existe y está activo
+            $stmt_sustituto = $this->db->prepare("SELECT id_producto, nombre, precio, stock, activo FROM azu_productos WHERE id_producto = ?");
+            $stmt_sustituto->execute([$input['id_sustituto']]);
+            $producto_sustituto = $stmt_sustituto->fetch();
+            
+            if (!$producto_sustituto) {
+                errorResponse('El producto sustituto no existe en la base de datos', 404);
+            }
+            
+            if ($producto_sustituto['activo'] != 1) {
+                errorResponse('El producto sustituto no está activo', 400);
+            }
+    
+            // Validar que hay suficiente stock (opcional)
+            if ($producto_sustituto['stock'] < $input['cantidad']) {
+                // Solo advertencia, no bloquear la sustitución
+                error_log("Advertencia: Stock insuficiente para producto sustituto ID {$input['id_sustituto']}. Stock: {$producto_sustituto['stock']}, Solicitado: {$input['cantidad']}");
+            }
+    
+            // Validar que la cantidad es positiva
+            if ($input['cantidad'] <= 0) {
+                errorResponse('La cantidad debe ser mayor a 0', 400);
+            }
+    
             // Calcular subtotal
             $subtotal = $input['cantidad'] * $input['precio'] * (1 + $input['iva'] / 100);
-
+    
             $sql = "INSERT INTO azu_pedidos_sustituciones 
-                    (id_sustituido, id_sustituto, id_envio, cantidad, precio, iva, subtotal) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?)";
+                    (id_sustituido, id_sustituto, id_envio, cantidad, precio, iva, subtotal, fecha_creacion) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, NOW())";
             
             $stmt = $this->db->prepare($sql);
             $result = $stmt->execute([
@@ -66,19 +103,21 @@ class SustitucionesController {
                 $input['iva'],
                 $subtotal
             ]);
-
+    
             if ($result) {
                 $id = $this->db->lastInsertId();
                 jsonResponse([
                     'success' => true,
                     'message' => 'Sustitución creada exitosamente',
                     'id' => $id,
-                    'subtotal' => $subtotal
+                    'subtotal' => $subtotal,
+                    'producto_sustituido' => $producto_sustituido['nombre'],
+                    'producto_sustituto' => $producto_sustituto['nombre']
                 ], 201);
             } else {
                 errorResponse('Error al crear la sustitución', 500);
             }
-
+    
         } catch (Exception $e) {
             errorResponse('Error al crear sustitución: ' . $e->getMessage(), 500);
         }

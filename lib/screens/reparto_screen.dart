@@ -315,7 +315,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.person),
               title: Text(pedido.clienteObj?.nombre ?? pedido.cliente),
-              subtitle: pedido.clienteObj?.telefono != null 
+              subtitle: pedido.clienteObj?.telefono != null
                   ? Text(pedido.clienteObj!.telefono)
                   : null,
             ),
@@ -323,8 +323,10 @@ class _RepartoScreenState extends State<RepartoScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.location_on),
-                title: Text(pedido.clienteObj!.direccionEntrega!.direccionCompleta),
-                subtitle: pedido.clienteObj!.direccionEntrega!.instrucciones != null
+                title: Text(
+                    pedido.clienteObj!.direccionEntrega!.direccionCompleta),
+                subtitle: pedido.clienteObj!.direccionEntrega!.instrucciones !=
+                        null
                     ? Text(pedido.clienteObj!.direccionEntrega!.instrucciones!)
                     : null,
               ),
@@ -346,14 +348,14 @@ class _RepartoScreenState extends State<RepartoScreen> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            ListTile(
+            const ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.schedule),
+              leading: Icon(Icons.schedule),
               title: Text('Entrega estimada'),
-              subtitle: Text(
-                DateFormat('dd/MM/yyyy HH:mm')
-                    .format(pedido.fechaEntregaEstimada),
-              ),
+              // subtitle: Text(
+              // DateFormat('dd/MM/yyyy HH:mm')
+              //     .format(pedido.fechaEntregaEstimada),
+              // ),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -537,7 +539,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
   void _contactarCliente(BuildContext context, Pedido pedido) {
     final nombreCliente = pedido.clienteObj?.nombre ?? pedido.cliente;
     final telefonoCliente = pedido.clienteObj?.telefono ?? 'No disponible';
-    
+
     showModalBottomSheet(
       context: context,
       builder: (context) => Container(

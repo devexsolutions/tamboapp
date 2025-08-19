@@ -4,9 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../widgets/pedido_card.dart';
-import '../widgets/estadisticas_card.dart';
 import '../widgets/filtros_widget.dart';
-import 'preparacion_pedido_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -35,7 +33,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _refrescarPedidos() {
-    context.read<ApiPedidosProvider>().refrescar();
+    context.read<ApiPedidosProvider>().cargarPedidos();
   }
 
   @override
@@ -88,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             pedidosPreparando: provider.obtenerPedidosPorEstado('preparando'),
             pedidosEnReparto: provider.obtenerPedidosPorEstado('en_reparto'),
             pedidosUrgentes: provider.pedidosUrgentes,
-            onRefresh: () => provider.refrescar(),
+            onRefresh: () => provider.cargarPedidos(),
             onSearch: (value) => provider.buscarPedidos(value),
             provider: provider,
           );
@@ -333,7 +331,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           return PedidoCard(
             pedido: pedidos[index],
             onTap: () => _verDetallePedido(pedidos[index].id),
-            onEstadoChanged: (nuevoEstado) => _actualizarEstado(pedidos[index].id, nuevoEstado),
+            onEstadoChanged: (nuevoEstado) =>
+                _actualizarEstado(pedidos[index].id, nuevoEstado),
           );
         },
       );
@@ -347,7 +346,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             child: PedidoCard(
               pedido: pedidos[index],
               onTap: () => _verDetallePedido(pedidos[index].id),
-              onEstadoChanged: (nuevoEstado) => _actualizarEstado(pedidos[index].id, nuevoEstado),
+              onEstadoChanged: (nuevoEstado) =>
+                  _actualizarEstado(pedidos[index].id, nuevoEstado),
             ),
           );
         },
@@ -360,7 +360,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _actualizarEstado(int pedidoId, String nuevoEstado) {
-    context.read<ApiPedidosProvider>().actualizarEstadoPedido(pedidoId, nuevoEstado);
+    context
+        .read<ApiPedidosProvider>()
+        .actualizarEstadoPedido(pedidoId, nuevoEstado);
   }
 
   Widget _buildEstadisticasTab(ApiPedidosProvider provider) {
@@ -389,13 +391,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildEstadisticasCards(ApiPedidosProvider provider) {
     int totalPedidos = provider.pedidos.length;
-    double ventasTotal = provider.pedidos.fold(0.0, (sum, p) => sum + p.resumen.total);
-    int pedidosHoy = provider.pedidos.where((p) => 
-      p.fechaPedido != null &&
-      p.fechaPedido!.day == DateTime.now().day &&
-      p.fechaPedido!.month == DateTime.now().month &&
-      p.fechaPedido!.year == DateTime.now().year
-    ).length;
+    double ventasTotal =
+        provider.pedidos.fold(0.0, (sum, p) => sum + p.resumen.total);
+    int pedidosHoy = provider.pedidos
+        .where((p) =>
+            p.fechaPedido != null &&
+            p.fechaPedido!.day == DateTime.now().day &&
+            p.fechaPedido!.month == DateTime.now().month &&
+            p.fechaPedido!.year == DateTime.now().year)
+        .length;
 
     return GridView.count(
       shrinkWrap: true,
@@ -427,7 +431,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildEstadisticaCard(String titulo, String valor, IconData icono, Color color) {
+  Widget _buildEstadisticaCard(
+      String titulo, String valor, IconData icono, Color color) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
