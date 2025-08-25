@@ -57,8 +57,10 @@ class PedidosController {
 
             $offset = ($page - 1) * $limit;
 
-            $where_conditions = ['e.estado = ?', "p.tipo = 'envio'"];
-            $params = ['1'];
+                       
+            // Por estas:
+            $where_conditions = ["p.tipo = 'envio'"];
+            $params = [];
 
             if ($estado) {
                 $where_conditions[] = "e.estado = ?";
@@ -275,22 +277,45 @@ class PedidosController {
             if (!isset($input['estado'])) {
                 errorResponse('Estado es requerido');
             }
-
-            $estados_validos = ['preparando', 'listo_recogida', 'en_reparto', 'entregado', 'cancelado'];
-            if (!in_array($input['estado'], $estados_validos)) {
-                errorResponse('Estado inválido');
+    
+            // Mapeo lógico de estados de la app a IDs de la base de datos
+            $mapeo_estados = [
+                'preparando' => 1,           // En espera de preparacion
+                'preparado' => 2,            // Servido (cuando está listo)
+               // 'listo_recogida' => 2,       // Servido (mismo que preparado)
+               // 'entregado' => 2,            // Servido (entrega completada)
+                'pendiente_pago' => 3,       // Pendiente de Pago con tarjeta
+                'pago_correcto' => 4,        // Pago TPV Correcto
+                'pago_incorrecto' => 5,      // Pago TPV Incorrecto
+                'pago_domicilio' => 6,       // Pago con tarjeta en domicilio
+                // Estados adicionales que podrían usarse
+                'en_reparto' => 1,           // Vuelve a espera (si hay problema)
+                'cancelado' => 5             // Usar pago incorrecto para cancelados
+            ];
+    
+            $estado_recibido = $input['estado'];
+            
+            if (!isset($mapeo_estados[$estado_recibido])) {
+                errorResponse('Estado inválido: ' . $estado_recibido . '. Estados válidos: ' . implode(', ', array_keys($mapeo_estados)));
             }
-
+    
+            $id_estado = $mapeo_estados[$estado_recibido];
+    
             $sql = "UPDATE azu_pedidos SET estado = ?, fecha_actualizacion = NOW() WHERE id_pedido = ?";
             $stmt = $this->db->prepare($sql);
-            $stmt->execute([$input['estado'], $id]);
-
+            $stmt->execute([$id_estado, $id]);
+    
             if ($stmt->rowCount() === 0) {
                 errorResponse('Pedido no encontrado', 404);
             }
-
-            jsonResponse(['success' => true, 'message' => 'Estado actualizado correctamente']);
-
+    
+            jsonResponse([
+                'success' => true, 
+                'message' => 'Estado actualizado correctamente',
+                'estado_anterior' => $estado_recibido,
+                'id_estado_bd' => $id_estado
+            ]);
+    
         } catch (Exception $e) {
             errorResponse('Error al actualizar estado: ' . $e->getMessage(), 500);
         }

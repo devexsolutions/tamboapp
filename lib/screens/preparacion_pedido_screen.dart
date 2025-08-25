@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:intl/intl.dart';
-import 'package:go_router/go_router.dart'; // Agregar esta línea
+import 'package:go_router/go_router.dart';
 import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../theme/app_theme.dart';
@@ -17,6 +17,7 @@ import '../utils/preparacion_utils.dart';
 import 'diagnostico_permisos_screen.dart';
 import '../services/preparacion_persistence_service.dart';
 import '../models/preparacion_estado.dart';
+import '../services/barcode_listener_service.dart';
 
 class PreparacionPedidoScreen extends StatefulWidget {
   final int pedidoId;
@@ -48,6 +49,8 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   @override
   void initState() {
     super.initState();
+    _initializeScanner();
+    _startBluetoothListener();
     _persistenceService = PreparacionPersistenceService();
     _cargarEstadosGuardados();
     _scannerController = MobileScannerController();
@@ -58,9 +61,69 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
 
   @override
   void dispose() {
+    BarcodeListenerService.instance.stopListening();
     _scannerController?.dispose();
     _pageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _initializeScanner() async {
+    try {
+      final hasPermission = await PermissionsHelper.requestCameraPermission();
+      if (hasPermission) {
+        _scannerController = MobileScannerController();
+      }
+    } catch (e) {
+      debugPrint('Error inicializando escáner: $e');
+    }
+  }
+
+  void _startBluetoothListener() {
+    BarcodeListenerService.instance.startListening((barcode) {
+      _procesarCodigoEscaneadoBluetooth(barcode);
+    });
+  }
+
+  void _procesarCodigoEscaneadoBluetooth(String codigo) {
+    debugPrint('🔫 Código desde pistola Bluetooth: $codigo');
+
+    try {
+      // Obtener el pedido actual
+      final provider = context.read<ApiPedidosProvider>();
+      final pedido = provider.pedidos.firstWhere(
+        (p) => p.id == widget.pedidoId,
+        orElse: () => throw Exception('Pedido no encontrado'),
+      );
+
+      // Buscar producto en el pedido
+      final producto = pedido.productos.firstWhere(
+        (p) => PreparacionUtils.validarCodigoBarras(codigo, p),
+        orElse: () => throw Exception('Producto no encontrado'),
+      );
+
+      // Marcar como escaneado y actualizar estado
+      setState(() {
+        _productoSeleccionadoId = producto.id.toString();
+      });
+
+      // Mostrar confirmación
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Producto escaneado: ${producto.nombre}'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      // Producto no encontrado
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Producto no encontrado: $codigo'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
   Future<void> _cargarEstadosGuardados() async {
@@ -272,7 +335,13 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
             (p) => p.estaDespachado || p.noEstaDisponible || p.estaSustituido)
         .length;
 
-    if (productosProcesados == totalProductos) {
+    // Solo mostrar el botón si:
+    // 1. Todos los productos están procesados
+    // 2. El pedido NO está ya en estado 'listo_recogida'
+    // 3. El pedido NO tiene estado '2' (servido)
+    if (productosProcesados == totalProductos && 
+        pedido.estado != 'listo_recogida' && 
+        pedido.estado != '2') {
       return FloatingActionButton.extended(
         onPressed: () => _completarPreparacion(context, provider, pedido),
         icon: const Icon(Icons.check_circle),
@@ -286,7 +355,8 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   Future<void> _completarPreparacion(
       BuildContext context, ApiPedidosProvider provider, Pedido pedido) async {
     try {
-      await provider.actualizarEstadoPedido(pedido.id, 'preparado');
+      // CORREGIDO: Cambiar 'preparado' por 'listo_recogida' (estado válido)
+      await provider.actualizarEstadoPedido(widget.pedidoId, 'listo_recogida');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -294,7 +364,7 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
             backgroundColor: Colors.green,
           ),
         );
-        Navigator.of(context).pop();
+        //Navigator.of(context).pop();
       }
     } catch (e) {
       if (mounted) {

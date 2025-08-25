@@ -11,11 +11,12 @@ import 'preparacion_pedido/sustitucion_dialog_widget.dart'; // NUEVA IMPORTACIÓ
 
 class ProductoPreparacionCard extends StatefulWidget {
   final Producto producto;
-  final Function(String, String, {double? importeAfectado, String? comentario})? onEstadoChanged;
+  final Function(String, String, {double? importeAfectado, String? comentario})?
+      onEstadoChanged;
   final PreparacionEstado? estadoGuardado;
   final VoidCallback? onEscanear;
   final VoidCallback? onSustituir;
-  
+
   const ProductoPreparacionCard({
     Key? key,
     required this.producto,
@@ -24,16 +25,17 @@ class ProductoPreparacionCard extends StatefulWidget {
     this.onEscanear,
     this.onSustituir,
   }) : super(key: key);
-  
+
   @override
-  State<ProductoPreparacionCard> createState() => _ProductoPreparacionCardState();
+  State<ProductoPreparacionCard> createState() =>
+      _ProductoPreparacionCardState();
 }
 
 class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
   String _estadoActual = 'pendiente';
   double _importeAfectado = 0.0;
   String? _comentario;
-  
+
   @override
   void initState() {
     super.initState();
@@ -47,13 +49,14 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
       _estadoActual = widget.producto.estadoPreparacion ?? 'pendiente';
     }
   }
-  
+
   @override
   void didUpdateWidget(ProductoPreparacionCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    
+
     // Sincronizar estado local cuando el producto cambia desde el provider
-    if (oldWidget.producto.estadoPreparacion != widget.producto.estadoPreparacion) {
+    if (oldWidget.producto.estadoPreparacion !=
+        widget.producto.estadoPreparacion) {
       setState(() {
         _estadoActual = widget.producto.estadoPreparacion ?? 'pendiente';
         // Resetear importe afectado si el estado cambió externamente
@@ -63,7 +66,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
       });
     }
   }
-  
+
   void _cambiarEstado(String nuevoEstado) {
     setState(() {
       _estadoActual = nuevoEstado;
@@ -73,7 +76,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
         _importeAfectado = 0.0;
       }
     });
-    
+
     widget.onEstadoChanged?.call(
       widget.producto.id.toString(),
       nuevoEstado,
@@ -81,7 +84,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
       comentario: _comentario,
     );
   }
-  
+
   void _mostrarDialogoNoDisponible() {
     showDialog(
       context: context,
@@ -90,7 +93,8 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Producto: ${widget.producto.nombre ?? widget.producto.detalles}'),
+            Text(
+                'Producto: ${widget.producto.nombre ?? widget.producto.detalles}'),
             const SizedBox(height: 16),
             TextField(
               decoration: const InputDecoration(
@@ -120,11 +124,11 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
       ),
     );
   }
-  
+
   void _mostrarDialogoSustitucion() {
     // Necesitamos obtener el pedido desde el contexto
     final provider = Provider.of<ApiPedidosProvider>(context, listen: false);
-    
+
     // Buscar el pedido que contiene este producto
     Pedido? pedidoEncontrado;
     for (final pedido in provider.pedidos) {
@@ -133,7 +137,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
         break;
       }
     }
-    
+
     if (pedidoEncontrado != null) {
       // Usar la implementación completa del diálogo
       SustitucionDialogWidget.mostrar(
@@ -151,7 +155,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
       );
     }
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -172,12 +176,14 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                     children: [
                       Text(
                         widget.producto.nombre ?? widget.producto.detalles,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          decoration: _estadoActual == 'despachado' || _estadoActual == 'sustituido'
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  decoration: _estadoActual == 'despachado' ||
+                                          _estadoActual == 'sustituido'
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
                       ),
                       Text(
                         '${widget.producto.marca} - ${widget.producto.cantidadTexto}',
@@ -201,8 +207,8 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       Text(
                         'SKU: ${widget.producto.sku}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
-                        ),
+                              fontFamily: 'monospace',
+                            ),
                       ),
                       if (widget.producto.fechaCaducidad != null)
                         Text(
@@ -215,9 +221,9 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                 Text(
                   '${widget.producto.subtotal.toStringAsFixed(2)} €',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.primaryColor,
-                  ),
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryColor,
+                      ),
                 ),
               ],
             ),
@@ -234,14 +240,15 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline, color: Colors.orange[700], size: 16),
+                    Icon(Icons.info_outline,
+                        color: Colors.orange[700], size: 16),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         widget.producto.observaciones!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.orange[700],
-                        ),
+                              color: Colors.orange[700],
+                            ),
                       ),
                     ),
                   ],
@@ -253,7 +260,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
             if (_estadoActual == 'sustituido') ...[
               const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.blue[50],
                   borderRadius: BorderRadius.circular(8),
@@ -264,24 +271,101 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.swap_horiz, color: Colors.blue[700], size: 16),
+                        Icon(Icons.swap_horiz,
+                            color: Colors.blue[700], size: 18),
                         const SizedBox(width: 8),
                         Text(
-                          'Sustituido',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          'PRODUCTO SUSTITUIDO',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Colors.blue[700],
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
                             color: Colors.blue[700],
-                            fontWeight: FontWeight.bold,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'FINAL',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    if (_comentario != null) ...[
-                      const SizedBox(height: 4),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.blue[300]!),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.arrow_forward,
+                                  color: Colors.blue[600], size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Sustituido por:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.blue[800],
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          if (widget.producto.productoSustitutoNombre !=
+                              null) ...[
+                            Text(
+                              widget.producto.productoSustitutoNombre!,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blue[800],
+                                  ),
+                            ),
+                          ],
+                          if (widget.producto.productoSustitutoSku != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'SKU: ${widget.producto.productoSustitutoSku}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Colors.blue[600],
+                                    fontFamily: 'monospace',
+                                  ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (widget.producto.observacionesPreparacion != null) ...[
+                      const SizedBox(height: 6),
                       Text(
-                        _comentario!,
+                        'Observaciones: ${widget.producto.observacionesPreparacion}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.blue[700],
-                        ),
+                              color: Colors.blue[600],
+                              fontStyle: FontStyle.italic,
+                            ),
                       ),
                     ],
                   ],
@@ -307,8 +391,8 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       child: Text(
                         _comentario!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.red[700],
-                        ),
+                              color: Colors.red[700],
+                            ),
                       ),
                     ),
                   ],
@@ -321,13 +405,14 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Icon(Icons.qr_code_scanner, size: 16, color: Colors.grey[600]),
+                  Icon(Icons.qr_code_scanner,
+                      size: 16, color: Colors.grey[600]),
                   const SizedBox(width: 4),
                   Text(
                     'Escaneado: ${DateFormat('dd/MM HH:mm').format(widget.producto.fechaEscaneo!)}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.grey[600],
-                    ),
+                          color: Colors.grey[600],
+                        ),
                   ),
                 ],
               ),

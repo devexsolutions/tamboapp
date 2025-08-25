@@ -1,25 +1,26 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // Colores principales
-  static const Color primaryColor = Color(0xFF1976D2);
-  static const Color primaryColorLight = Color(0xFF42A5F5);
-  static const Color primaryColorDark = Color(0xFF0D47A1);
-  static const Color accentColor = Color(0xFF03DAC6);
+  // Colores corporativos TAMBO - INVERTIDOS
+  static const Color primaryColor = Color(0xFF8BC34A); // Verde lima como principal
+  static const Color primaryColorLight = Color(0xFFAED581); // Verde más claro
+  static const Color primaryColorDark = Color(0xFF689F38); // Verde más oscuro
+  static const Color accentColor = Color(0xFF3E2723); // Marrón como acento
+  static const Color secondaryColor = Color(0xFF5D4037); // Marrón más claro
 
-  // Colores de estado
+  // Colores de estado (manteniendo la funcionalidad pero ajustando al branding)
   static const Color successColor = Color(0xFF4CAF50);
   static const Color warningColor = Color(0xFFFF9800);
   static const Color errorColor = Color(0xFFF44336);
-  static const Color infoColor = Color(0xFF2196F3);
+  static const Color infoColor = Color(0xFF3E2723); // Usando el marrón corporativo
 
   // Colores de fondo
-  static const Color backgroundColor = Color(0xFFF5F5F5);
+  static const Color backgroundColor = Color(0xFFF1F8E9); // Fondo verdoso muy suave
   static const Color surfaceColor = Color(0xFFFFFFFF);
   static const Color cardColor = Color(0xFFFFFFFF);
 
   // Colores de texto
-  static const Color textPrimaryColor = Color(0xFF212121);
+  static const Color textPrimaryColor = Color(0xFF2E7D32); // Verde oscuro para texto principal
   static const Color textSecondaryColor = Color(0xFF757575);
   static const Color textDisabledColor = Color(0xFFBDBDBD);
 
@@ -29,11 +30,15 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         brightness: Brightness.light,
+        primary: primaryColor,
+        secondary: accentColor,
+        surface: surfaceColor,
+        background: backgroundColor,
       ),
 
       // AppBar Theme
       appBarTheme: const AppBarTheme(
-        backgroundColor: primaryColor,
+        backgroundColor: primaryColor, // Verde lima
         foregroundColor: Colors.white,
         elevation: 2,
         centerTitle: true,
@@ -57,7 +62,7 @@ class AppTheme {
       // Elevated Button Theme
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
+          backgroundColor: primaryColor, // Verde lima
           foregroundColor: Colors.white,
           elevation: 2,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -70,7 +75,7 @@ class AppTheme {
       // Text Button Theme
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: primaryColor,
+          foregroundColor: primaryColor, // Verde lima
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         ),
       ),
@@ -78,8 +83,8 @@ class AppTheme {
       // Outlined Button Theme
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primaryColor,
-          side: const BorderSide(color: primaryColor),
+          foregroundColor: primaryColor, // Verde lima
+          side: const BorderSide(color: primaryColor), // Verde lima
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
@@ -99,7 +104,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: primaryColor, width: 2),
+          borderSide: const BorderSide(color: accentColor, width: 2), // Marrón para el foco
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -112,7 +117,7 @@ class AppTheme {
       // Chip Theme
       chipTheme: ChipThemeData(
         backgroundColor: Colors.grey[200],
-        selectedColor: primaryColorLight,
+        selectedColor: accentColor, // Marrón para chips seleccionados
         labelStyle: const TextStyle(color: textPrimaryColor),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(
@@ -192,6 +197,20 @@ class AppTheme {
           color: textSecondaryColor,
         ),
       ),
+
+      // FloatingActionButton Theme
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: accentColor, // Marrón para FAB
+        foregroundColor: Colors.white,
+      ),
+
+      // BottomNavigationBar Theme
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: Colors.white,
+        selectedItemColor: primaryColor, // Verde lima
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed,
+      ),
     );
   }
 
@@ -201,9 +220,9 @@ class AppTheme {
       case 'preparando':
         return warningColor;
       case 'listo_recogida':
-        return successColor;
+        return primaryColor; // Verde lima
       case 'en_reparto':
-        return infoColor;
+        return accentColor; // Marrón
       case 'entregado':
         return successColor;
       case 'cancelado':
@@ -217,13 +236,30 @@ class AppTheme {
   static Color getTipoEntregaColor(String tipoEntrega) {
     switch (tipoEntrega.toLowerCase()) {
       case 'domicilio':
-        return infoColor;
+        return accentColor; // Marrón
       case 'recogida_tienda':
-        return successColor;
+        return primaryColor; // Verde lima
       case 'domicilio_express':
         return warningColor;
       default:
         return Colors.grey;
     }
+  }
+
+  // Método adicional para obtener gradientes corporativos
+  static LinearGradient get primaryGradient {
+    return const LinearGradient(
+      colors: [primaryColor, primaryColorDark], // Verde lima a verde oscuro
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+  }
+
+  static LinearGradient get accentGradient {
+    return const LinearGradient(
+      colors: [accentColor, secondaryColor], // Marrón a marrón claro
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
   }
 }

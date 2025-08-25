@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'dart:async'; // Añadir importación para Timer
 import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../widgets/pedido_card.dart';
@@ -16,11 +17,12 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchTimer; // Mover a la clase principal
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 3, vsync: this); // Cambiar de 2 a 3
 
     // Cargar pedidos al iniciar
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -36,10 +38,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     context.read<ApiPedidosProvider>().cargarPedidos();
   }
 
+  // Mover método de la clase anidada a la principal
+  void _onSearchChanged(String query) {
+    // Cancelar timer anterior
+    _searchTimer?.cancel();
+
+    // Filtrado local instantáneo para UX fluida
+    final provider = Provider.of<ApiPedidosProvider>(context, listen: false);
+
+    if (query.length < 3) {
+      // Solo filtrado local para consultas cortas
+      // provider.filtrarLocalmente(query);
+    } else {
+      // Debounce para búsquedas en servidor
+      _searchTimer = Timer(const Duration(milliseconds: 300), () {
+        provider.buscarPedidos(query);
+      });
+    }
+  }
+
   @override
   void dispose() {
     _tabController.dispose();
     _searchController.dispose();
+    _searchTimer?.cancel(); // Cancelar timer al destruir el widget
     super.dispose();
   }
 
@@ -49,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tambo Admin'),
+        title: const Text('Tambo Gestión Pedidos'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -69,23 +91,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           indicatorColor: Colors.white,
           isScrollable: isWeb,
           tabs: const [
-            Tab(text: 'Todos', icon: Icon(Icons.list_alt)),
+            Tab(text: 'Pendientes', icon: Icon(Icons.pending_actions)),
             Tab(text: 'Preparando', icon: Icon(Icons.kitchen)),
-            Tab(text: 'En Reparto', icon: Icon(Icons.local_shipping)),
-            Tab(text: 'Urgentes', icon: Icon(Icons.priority_high)),
-            Tab(text: 'Estadísticas', icon: Icon(Icons.analytics)),
+            Tab(text: 'Preparados', icon: Icon(Icons.check_circle)),
           ],
         ),
       ),
       body: Consumer<ApiPedidosProvider>(
         builder: (context, provider, child) {
+          // Filtrar pedidos por estado correctamente
+          final pedidosPendientes = _obtenerPedidosPendientes(provider);
+          final pedidosPreparando =
+              provider.pedidos.where((p) => p.estado == '7').toList();
+          final pedidosPreparados = _obtenerPedidosPreparados(provider);
+
+          // Debug logs
+          print(
+              '🎯 [DEBUG] Estados disponibles: ${provider.pedidos.map((p) => p.estado).toSet().toList()}');
+          print(
+              '📊 [DEBUG] Pendientes: ${pedidosPendientes.length}, Preparando: ${pedidosPreparando.length}, Preparados: ${pedidosPreparados.length}');
+
           return _buildContent(
             isLoading: provider.isLoading,
             error: provider.error,
-            pedidos: provider.pedidos,
-            pedidosPreparando: provider.obtenerPedidosPorEstado('preparando'),
-            pedidosEnReparto: provider.obtenerPedidosPorEstado('en_reparto'),
-            pedidosUrgentes: provider.pedidosUrgentes,
+            pedidosPendientes: pedidosPendientes,
+            pedidosPreparando: pedidosPreparando,
+            pedidosPreparados: pedidosPreparados,
             onRefresh: () => provider.cargarPedidos(),
             onSearch: (value) => provider.buscarPedidos(value),
             provider: provider,
@@ -105,13 +136,76 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
+  // Método para obtener pedidos pendientes (estados iniciales)
+  List<Pedido> _obtenerPedidosPendientes(ApiPedidosProvider provider) {
+    print('🔍 [DEBUG] Obteniendo pedidos pendientes...');
+    print(
+        '📊 [DEBUG] Total de pedidos disponibles: ${provider.pedidos.length}');
+
+    // NUEVO: Mostrar todos los estados disponibles para debugging
+    final estadosUnicos =
+        provider.pedidos.map((p) => p.estado).toSet().toList();
+    print('📋 [DEBUG] Estados únicos encontrados: $estadosUnicos');
+
+    final pedidosPendientes = provider.pedidos.where((pedido) {
+      // CORREGIDO: Verificar múltiples posibles estados pendientes
+      final esPendiente = pedido.estado == '1' ||
+          pedido.estado == 'pendiente' ||
+          pedido.estado == 'preparando' ||
+          pedido.estado == 'en_preparacion';
+
+      if (esPendiente) {
+        print(
+            '✅ [DEBUG] Pedido pendiente encontrado: ID=${pedido.id}, Estado=${pedido.estado}, Cliente=${pedido.cliente}');
+      }
+
+      return esPendiente;
+    }).toList();
+
+    print(
+        '📋 [DEBUG] Total pedidos pendientes encontrados: ${pedidosPendientes.length}');
+
+    return pedidosPendientes;
+  }
+
+  // Método para obtener pedidos preparados (listos)
+  List<Pedido> _obtenerPedidosPreparados(ApiPedidosProvider provider) {
+    print('🔍 [DEBUG] Obteniendo pedidos preparados...');
+    print(
+        '📊 [DEBUG] Total de pedidos disponibles: ${provider.pedidos.length}');
+
+    final pedidosPreparados = provider.pedidos.where((pedido) {
+      // Estado preparado/servido: 2
+      final esPreparado = pedido.estado == '2';
+
+      if (esPreparado) {
+        print(
+            '✅ [DEBUG] Pedido preparado encontrado: ID=${pedido.id}, Estado=${pedido.estado}, Cliente=${pedido.cliente}');
+      }
+
+      return esPreparado;
+    }).toList();
+
+    print(
+        '📋 [DEBUG] Total pedidos preparados encontrados: ${pedidosPreparados.length}');
+    print(
+        '📋 [DEBUG] Estados encontrados: ${pedidosPreparados.map((p) => p.estado).toSet().toList()}');
+
+    return pedidosPreparados;
+  }
+
+  // Método para obtener pedidos preparando
+  // Eliminar este método que no se usa y tiene estado incorrecto
+  // List<Pedido> _obtenerPedidosPreparando(ApiPedidosProvider provider) {
+  //   return provider.pedidos.where((pedido) => pedido.estado == '7').toList();
+  // }
+
   Widget _buildContent({
     required bool isLoading,
     String? error,
-    required List<Pedido> pedidos,
+    required List<Pedido> pedidosPendientes,
     required List<Pedido> pedidosPreparando,
-    required List<Pedido> pedidosEnReparto,
-    required List<Pedido> pedidosUrgentes,
+    required List<Pedido> pedidosPreparados,
     required VoidCallback onRefresh,
     required Function(String) onSearch,
     required ApiPedidosProvider provider,
@@ -162,19 +256,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // Layout responsive: diferente estructura para web y móvil
     if (isWeb) {
       return _buildWebLayout(
-        pedidos: pedidos,
+        pedidosPendientes: pedidosPendientes,
         pedidosPreparando: pedidosPreparando,
-        pedidosEnReparto: pedidosEnReparto,
-        pedidosUrgentes: pedidosUrgentes,
+        pedidosPreparados: pedidosPreparados,
         onSearch: onSearch,
         provider: provider,
       );
     } else {
       return _buildMobileLayout(
-        pedidos: pedidos,
+        pedidosPendientes: pedidosPendientes,
         pedidosPreparando: pedidosPreparando,
-        pedidosEnReparto: pedidosEnReparto,
-        pedidosUrgentes: pedidosUrgentes,
+        pedidosPreparados: pedidosPreparados,
         onSearch: onSearch,
         provider: provider,
       );
@@ -182,10 +274,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildWebLayout({
-    required List<Pedido> pedidos,
+    required List<Pedido> pedidosPendientes,
     required List<Pedido> pedidosPreparando,
-    required List<Pedido> pedidosEnReparto,
-    required List<Pedido> pedidosUrgentes,
+    required List<Pedido> pedidosPreparados,
     required Function(String) onSearch,
     required ApiPedidosProvider provider,
   }) {
@@ -226,11 +317,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildPedidosList(pedidos),
+                _buildPedidosList(pedidosPendientes),
                 _buildPedidosList(pedidosPreparando),
-                _buildPedidosList(pedidosEnReparto),
-                _buildPedidosList(pedidosUrgentes),
-                _buildEstadisticasTab(provider),
+                _buildPedidosList(pedidosPreparados),
               ],
             ),
           ),
@@ -240,10 +329,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildMobileLayout({
-    required List<Pedido> pedidos,
+    required List<Pedido> pedidosPendientes,
     required List<Pedido> pedidosPreparando,
-    required List<Pedido> pedidosEnReparto,
-    required List<Pedido> pedidosUrgentes,
+    required List<Pedido> pedidosPreparados,
     required Function(String) onSearch,
     required ApiPedidosProvider provider,
   }) {
@@ -279,11 +367,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           child: TabBarView(
             controller: _tabController,
             children: [
-              _buildPedidosList(pedidos),
+              _buildPedidosList(pedidosPendientes),
               _buildPedidosList(pedidosPreparando),
-              _buildPedidosList(pedidosEnReparto),
-              _buildPedidosList(pedidosUrgentes),
-              _buildEstadisticasTab(provider),
+              _buildPedidosList(pedidosPreparados),
             ],
           ),
         ),
@@ -292,6 +378,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildPedidosList(List<Pedido> pedidos) {
+    print(
+        '📱 [DEBUG] Construyendo lista de pedidos con ${pedidos.length} elementos');
+
+    if (pedidos.isNotEmpty) {
+      print('📱 [DEBUG] Primeros pedidos en la lista:');
+      for (int i = 0; i < pedidos.length && i < 3; i++) {
+        final p = pedidos[i];
+        print('   - ID: ${p.id}, Estado: ${p.estado}, Cliente: ${p.cliente}');
+      }
+    }
+
     if (pedidos.isEmpty) {
       return const Center(
         child: Column(

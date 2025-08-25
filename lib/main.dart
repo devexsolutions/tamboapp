@@ -45,7 +45,7 @@ class TamboAdminApp extends StatelessWidget {
 
   GoRouter _router(ApiAuthProvider authProvider) {
     return GoRouter(
-      initialLocation: '/',
+      initialLocation: '/login', // Cambiar de '/' a '/login'
       redirect: (context, state) {
         // Permitir acceso directo a todas las rutas sin autenticación
         return null;

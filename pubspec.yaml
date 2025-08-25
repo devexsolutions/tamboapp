@@ -42,6 +42,7 @@ dependencies:
   
   # Barcode Scanner
   mobile_scanner: ^5.1.1
+  flutter_barcode_listener: ^0.1.4
   
   # Permissions
   permission_handler: ^11.3.1

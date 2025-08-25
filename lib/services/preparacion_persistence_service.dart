@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart'; // Agregar este import
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite;
 import 'package:path/path.dart';
@@ -25,8 +26,8 @@ class PreparacionPersistenceService {
   }
 
   Future<Database> _initDatabase() async {
-    // Inicializar FFI solo para plataformas de escritorio
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    // Inicializar FFI para plataformas de escritorio y web
+    if (kIsWeb || Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -35,7 +36,7 @@ class PreparacionPersistenceService {
     final path = join(dbPath, 'preparacion_tambo.db');
 
     // Usar la implementación correcta según la plataforma
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       return await sqflite.openDatabase(
         path,
         version: 1,
@@ -43,6 +44,7 @@ class PreparacionPersistenceService {
         onUpgrade: _onUpgrade,
       );
     } else {
+      // Para web y plataformas de escritorio
       return await openDatabase(
         path,
         version: 1,
