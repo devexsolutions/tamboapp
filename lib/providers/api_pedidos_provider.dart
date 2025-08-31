@@ -319,8 +319,22 @@ class ApiPedidosProvider with ChangeNotifier {
       final pagination = response['pagination'] ?? {};
 
       // Convertir datos de API a modelos Pedido
-      final nuevosPedidos =
-          pedidosData.map((data) => _mapApiToPedido(data)).toList();
+      print('📊 Tipo de pedidosData: ${pedidosData.runtimeType}');
+      if (pedidosData.isNotEmpty) {
+        print('📊 Tipo del primer elemento: ${pedidosData.first.runtimeType}');
+        print('📊 Contenido del primer elemento: ${pedidosData.first}');
+      }
+
+      final nuevosPedidos = pedidosData
+          .where((data) {
+            if (data is! Map<String, dynamic>) {
+              print('⚠️ Elemento ignorado (no es Map): $data');
+              return false;
+            }
+            return true;
+          })
+          .map((data) => _mapApiToPedido(data as Map<String, dynamic>))
+          .toList();
 
       if (refresh) {
         _pedidos = nuevosPedidos;
@@ -413,6 +427,30 @@ class ApiPedidosProvider with ChangeNotifier {
       print('📦 Tipo de respuesta: ${response.runtimeType}');
       print('📦 Claves de la respuesta: ${response.keys.toList()}');
 
+      // LOG ESPECÍFICO PARA PEDIDO 713
+      if (id == 713) {
+        print('🚨 [PEDIDO 713] Análisis detallado:');
+        print('🚨 [PEDIDO 713] Respuesta completa: ${response.toString()}');
+        if (response.containsKey('productos')) {
+          print(
+              '🚨 [PEDIDO 713] Campo productos existe: ${response['productos']}');
+          print(
+              '🚨 [PEDIDO 713] Tipo de productos: ${response['productos'].runtimeType}');
+          if (response['productos'] is List) {
+            print(
+                '🚨 [PEDIDO 713] Cantidad de productos en lista: ${(response['productos'] as List).length}');
+          }
+        }
+        if (response.containsKey('resumen')) {
+          print('🚨 [PEDIDO 713] Resumen: ${response['resumen']}');
+          if (response['resumen'] != null &&
+              response['resumen']['total_productos'] != null) {
+            print(
+                '🚨 [PEDIDO 713] Total productos en resumen: ${response['resumen']['total_productos']}');
+          }
+        }
+      }
+
       if (response.isEmpty) {
         print('❌ No se recibieron datos de la API');
         return null;
@@ -484,9 +522,28 @@ class ApiPedidosProvider with ChangeNotifier {
         return null;
       }
 
+      // Validar que el pedido tenga productos
+      if (pedidoData['productos'] == null ||
+          (pedidoData['productos'] is List &&
+              (pedidoData['productos'] as List).isEmpty)) {
+        print(
+            '⚠️ ADVERTENCIA: Pedido $id no tiene productos en la respuesta de la API');
+        print('📋 Estructura completa: ${pedidoData.toString()}');
+      }
+
       print('📋 Datos del pedido a mapear: $pedidoData');
       final pedido = _mapApiToPedido(pedidoData);
       print('✅ Pedido mapeado exitosamente: ${pedido.id} - ${pedido.cliente}');
+      // NUEVO: Integrar/actualizar el pedido en la lista interna para
+      // que el estado se sincronice con la UI y se oculte el botón "Completar"
+      final idx = _pedidos.indexWhere((p) => p.id == pedido.id);
+      if (idx == -1) {
+        _pedidos.add(pedido);
+      } else {
+        _pedidos[idx] = pedido;
+      }
+      _aplicarFiltros();
+      notifyListeners();
       return pedido;
     } catch (e) {
       print('❌ Error al obtener pedido: $e');
@@ -649,11 +706,30 @@ class ApiPedidosProvider with ChangeNotifier {
 
       productos[productoIndex] = productoActualizado;
 
-      // Crear pedido actualizado
+      // NUEVO: calcular si el pedido queda parcialmente preparado
+      final totalProductos = productos.length;
+      final procesados = productos.where((p) {
+        final estado = (p.estadoPreparacion ?? '').toLowerCase();
+        return estado == 'despachado' ||
+            estado == 'no_disponible' ||
+            estado == 'sustituido';
+      }).length;
+      final esParcialmentePreparado =
+          procesados > 0 && procesados < totalProductos;
+
+      // Determinar el nuevo estado del pedido localmente
+      String estadoNuevoPedido = pedido.estado;
+      final esPendiente =
+          estadoNuevoPedido == '1' || estadoNuevoPedido.toLowerCase() == 'pendiente';
+      if (esParcialmentePreparado && esPendiente) {
+        estadoNuevoPedido = 'preparando';
+      }
+
+      // Crear pedido actualizado con posible cambio de estado a 'preparando'
       final pedidoActualizado = Pedido(
         id: pedido.id,
         cliente: pedido.cliente,
-        estado: pedido.estado,
+        estado: estadoNuevoPedido,
         tipoEntrega: pedido.tipoEntrega,
         total: pedido.total,
         metodoPago: pedido.metodoPago,
@@ -679,6 +755,15 @@ class ApiPedidosProvider with ChangeNotifier {
       _pedidos[index] = pedidoActualizado;
       _aplicarFiltros();
       notifyListeners();
+
+      // NUEVO: Sincronizar con API si cambiamos a 'preparando'
+      if (estadoNuevoPedido == 'preparando' && pedido.estado != 'preparando') {
+        try {
+          await actualizarEstadoPedido(pedidoId, 'preparando');
+        } catch (_) {
+          // Mantener estado local 'preparando' aunque falle la API
+        }
+      }
 
       return true;
     } catch (e) {
@@ -781,137 +866,179 @@ class ApiPedidosProvider with ChangeNotifier {
     }
   }
 
+  // Mapear estado descriptivo a ID numérico
+  String _mapearEstadoDescriptivoAId(String estado) {
+    final valor = estado.toString(); // Asegura String aunque venga numérico
+    switch (valor.toLowerCase()) {
+      case 'en espera de preparación':
+      case 'en espera de preparacion':
+      case 'pendiente':
+        return '1';
+      case 'servido':
+      case 'listo_recogida':
+      case 'preparado':
+        return '2';
+      case 'pendiente de pago':
+        return '3';
+      default:
+        // Si ya viene como ID numérico ('1','2','7', etc.), devolver tal cual
+        if (RegExp(r'^\d+$').hasMatch(valor)) return valor;
+        return valor;
+    }
+  }
+
   // Mapear datos de API a modelo Pedido
-  Pedido _mapApiToPedido(Map<String, dynamic> data) {
-    // Descomentar esta línea en el método _mapApiToPedido (línea 660)
-    print('Mapeando pedido con datos: $data');
+  Pedido _mapApiToPedido(Map<String, dynamic> pedidoData) {
+    // Debug específico para el pedido 543
+    final pedidoId = int.tryParse(pedidoData['id_pedido']?.toString() ?? '0') ?? 0;
+    if (pedidoId == 543) {
+      print('🔍 [DEBUG PEDIDO 543] Datos completos del backend:');
+      print('   Estado recibido: "${pedidoData['estado']}"');
+      print('   Estado desc: "${pedidoData['estado_desc']}"');
+      print('   Datos completos: $pedidoData');
+    }
+    
+    final productosData = pedidoData['productos'];
+    final List<Producto> productosMapeados = [];
+    final Map<String, List<Producto>> productosAgrupados = {
+      'CARNICERÍA': [],
+      'CHARCUTERÍA AL CORTE': [],
+      'FRUTERÍA': [],
+      'OTROS': [],
+    };
 
-    // Mapear productos
-    final List<Producto> productos = [];
-    if (data['productos'] != null && data['productos'] is List) {
-      for (var prodData in data['productos']) {
-        final idTambo =
-            int.tryParse(prodData['id_tambo']?.toString() ?? '0') ?? 0;
-        final categoria = _categoriasCache[idTambo] ?? 'Sin categoría';
+    if (productosData is Map<String, dynamic>) {
+      productosData.forEach((categoria, productosLista) {
+        if (productosLista is List) {
+          for (var prodData in productosLista) {
+            final producto = Producto(
+              id: int.tryParse(prodData['id']?.toString() ?? '0') ?? 0,
+              idPedido:
+                  int.tryParse(pedidoData['id_pedido']?.toString() ?? '0') ?? 0,
+              idProducto:
+                  int.tryParse(prodData['id_producto']?.toString() ?? '0') ?? 0,
+              detalles: prodData['detalles'] ??
+                  prodData['nombre'] ??
+                  'Producto sin nombre',
+              cantidad:
+                  double.tryParse(prodData['cantidad']?.toString() ?? '0.0') ??
+                      0.0,
+              precioUnidad: double.tryParse(
+                      prodData['precio_unidad']?.toString() ?? '0.0') ??
+                  0.0,
+              iva: double.tryParse(prodData['iva']?.toString() ?? '0.0') ?? 0.0,
+              subtotal:
+                  double.tryParse(prodData['subtotal']?.toString() ?? '0.0') ??
+                      0.0,
+              accionCompra:
+                  int.tryParse(prodData['accion_compra']?.toString() ?? '0') ??
+                      0,
+              referencia: prodData['referencia'] ?? '',
+              textoWeb: prodData['texto_web'] ?? '',
+              idTambo:
+                  int.tryParse(prodData['categoria_id']?.toString() ?? '0') ??
+                      0,
+              ean: (prodData['eans_array'] as List<dynamic>?)
+                      ?.cast<String>()
+                      ?.join(', ') ??
+                  prodData['eans'] ??
+                  '',
+              categoria: categoria,
+              categoriaTamboId:
+                  int.tryParse(prodData['categoria_id']?.toString() ?? '0'),
+              categoriaNombre: prodData['categoria_nombre'] ?? '',
+              nombre: prodData['detalles'] ??
+                  prodData['nombre'] ??
+                  'Producto sin nombre',
+              codigoBarras: prodData['ean']?.toString() ?? '',
+              unidadMedida: 'unidad',
+              estadoPreparacion: 'pendiente',
+            );
+            productosMapeados.add(producto);
 
-        productos.add(Producto(
-          id: int.tryParse(prodData['id']?.toString() ?? '0') ?? 0,
-          idPedido: int.tryParse(prodData['id_pedido']?.toString() ?? '0') ?? 0,
-          idProducto:
-              int.tryParse(prodData['id_producto']?.toString() ?? '0') ?? 0,
-          detalles: prodData['detalles'] ?? prodData['texto_web'] ?? '',
-          cantidad:
-              double.tryParse(prodData['cantidad']?.toString() ?? '0') ?? 0.0,
-          precioUnidad:
-              double.tryParse(prodData['precio_unidad']?.toString() ?? '0') ??
-                  0.0,
-          iva: double.tryParse(prodData['iva']?.toString() ?? '0') ?? 0.0,
-          subtotal:
-              double.tryParse(prodData['subtotal']?.toString() ?? '0') ?? 0.0,
-          accionCompra:
-              int.tryParse(prodData['accion_compra']?.toString() ?? '0') ?? 0,
-          servido: prodData['servido']?.toString(),
-          referencia: prodData['referencia'] ?? '',
-          textoWeb: prodData['texto_web'] ?? '',
-          idTambo: idTambo,
-          // Campos adicionales para compatibilidad
-          nombre: prodData['detalles'] ?? prodData['texto_web'] ?? '',
-          sku: prodData['referencia'] ?? '',
-          categoria: categoria,
-          precioUnitario:
-              double.tryParse(prodData['precio_unidad']?.toString() ?? '0') ??
-                  0.0,
-          codigoBarras: prodData['codigo_barras'] ?? '',
-          unidadMedida: 'unidad',
-          estadoPreparacion: 'pendiente',
-        ));
-      }
+            if (productosAgrupados.containsKey(categoria)) {
+              productosAgrupados[categoria]!.add(producto);
+            } else {
+              productosAgrupados['OTROS']!.add(producto);
+            }
+          }
+        }
+      });
     }
 
-    // Mapear resumen
     final resumen = ResumenPedido(
-      subtotal:
-          double.tryParse(data['resumen']?['subtotal']?.toString() ?? '0') ??
-              0.0,
+      subtotal: double.tryParse(
+              pedidoData['resumen']?['subtotal']?.toString() ?? '0') ??
+          0.0,
       totalProductos: int.tryParse(
-              data['resumen']?['total_productos']?.toString() ?? '0') ??
+              pedidoData['resumen']?['total_productos']?.toString() ?? '0') ??
           0,
-      totalItems:
-          int.tryParse(data['resumen']?['total_items']?.toString() ?? '0') ?? 0,
-      descuentos:
-          double.tryParse(data['resumen']?['descuentos']?.toString() ?? '0') ??
-              0.0,
-      impuestos:
-          double.tryParse(data['resumen']?['impuestos']?.toString() ?? '0') ??
-              0.0,
+      totalItems: int.tryParse(
+              pedidoData['resumen']?['total_items']?.toString() ?? '0') ??
+          0,
+      descuentos: double.tryParse(
+              pedidoData['resumen']?['descuentos']?.toString() ?? '0') ??
+          0.0,
+      impuestos: double.tryParse(
+              pedidoData['resumen']?['impuestos']?.toString() ?? '0') ??
+          0.0,
       gastosEnvio: double.tryParse(
-              data['resumen']?['gastos_envio']?.toString() ?? '0') ??
+              pedidoData['resumen']?['gastos_envio']?.toString() ?? '0') ??
           0.0,
       total:
-          double.tryParse(data['resumen']?['total']?.toString() ?? '0') ?? 0.0,
-      // Campos adicionales para compatibilidad
-      subtotalProductos:
-          double.tryParse(data['resumen']?['subtotal']?.toString() ?? '0') ??
+          double.tryParse(pedidoData['resumen']?['total']?.toString() ?? '0') ??
               0.0,
-      iva: double.tryParse(data['resumen']?['impuestos']?.toString() ?? '0') ??
+      subtotalProductos: double.tryParse(
+              pedidoData['resumen']?['subtotal']?.toString() ?? '0') ??
+          0.0,
+      iva: double.tryParse(
+              pedidoData['resumen']?['impuestos']?.toString() ?? '0') ??
           0.0,
       gastoEnvio: double.tryParse(
-              data['resumen']?['gastos_envio']?.toString() ?? '0') ??
+              pedidoData['resumen']?['gastos_envio']?.toString() ?? '0') ??
           0.0,
       moneda: 'EUR',
     );
 
-    // Determinar el ID del pedido desde diferentes fuentes
-    int pedidoId = 0;
-    if (data['id_pedido'] != null) {
-      pedidoId = int.tryParse(data['id_pedido'].toString()) ?? 0;
-    } else if (productos.isNotEmpty && productos.first.idPedido > 0) {
-      // Si no hay id_pedido en el nivel superior, usar el de los productos
-      pedidoId = productos.first.idPedido;
-    } else if (data['id'] != null) {
-      pedidoId = int.tryParse(data['id'].toString()) ?? 0;
-    }
-
-    final pedido = Pedido(
+    return Pedido(
       id: pedidoId,
-      idEnvio: int.tryParse(data['id_envio']?.toString() ?? '0'),
-      cliente: data['cliente']?.toString() ?? 'Cliente no especificado',
-      estado: data['estado'] ?? 'pendiente',
-      estadoDesc: data['estado_desc'],
-      tipoEntrega: data['tipo_entrega'] ?? 'domicilio',
-      total: resumen.total, // Usar el total del resumen
-      metodoPago: data['metodo_pago'] ?? 'efectivo',
-      observaciones: data['observaciones'],
-      franja: data['franja'],
-      productos: productos,
+      cliente: pedidoData['nombre_cliente'] ?? 'Cliente no especificado',
+      estado: _mapearEstadoDescriptivoAId(pedidoData['estado'] ?? 'desconocido'),
+      tipoEntrega: pedidoData['tipo_entrega'] ?? 'domicilio',
+      total: double.tryParse(pedidoData['total']?.toString() ?? '0.0') ?? 0.0,
+      metodoPago: pedidoData['metodo_pago'] ?? 'No especificado',
+      productos: productosMapeados,
+      productosAgrupados: productosAgrupados,
       resumen: resumen,
-      // Campos adicionales para compatibilidad
-      fechaPedido: data['fecha_pedido'] != null
-          ? DateTime.tryParse(data['fecha_pedido'])
-          : DateTime.now(),
-      fechaEntregaEstimada: data['fecha_entrega'] != null
-          ? DateTime.tryParse(data['fecha_entrega'])
+      idEnvio: int.tryParse(pedidoData['id_envio']?.toString() ?? '0'),
+      estadoDesc: pedidoData['estado_desc'] ?? '',
+      observaciones: pedidoData['observaciones'] ?? '',
+      franja: pedidoData['franja'] ?? '',
+      fechaPedido: pedidoData['fecha_pedido'] != null
+          ? DateTime.tryParse(pedidoData['fecha_pedido'])
           : null,
-      franjaHoraria: data['franja'],
-      observacionesGenerales: data['observaciones'],
-      estadoPago: 'pendiente',
+      fechaEntregaEstimada: pedidoData['fecha_entrega_estimada'] != null
+          ? DateTime.tryParse(pedidoData['fecha_entrega_estimada'])
+          : null,
+      franjaHoraria: pedidoData['franja_horaria'] ?? '',
+      clienteObj: pedidoData['cliente'] != null &&
+              pedidoData['cliente'] is Map<String, dynamic>
+          ? Cliente.fromJson(pedidoData['cliente'] as Map<String, dynamic>)
+          : Cliente(
+              id: '0',
+              nombre: pedidoData['cliente']?.toString() ??
+                  pedidoData['nombre_cliente'] ??
+                  'Cliente no especificado',
+              email: '',
+              telefono: '',
+            ),
+      observacionesGenerales: pedidoData['observaciones_generales'] ?? '',
+      estadoPago: pedidoData['estado_pago'] ?? '',
+      repartidor: pedidoData['repartidor'] ?? '',
+      vehiculo: pedidoData['vehiculo'] ?? '',
+      codigoRecogida: pedidoData['codigo_recogida'] ?? '',
+      tiempoEstimadoLlegada: pedidoData['tiempo_estimado_llegada'],
     );
-
-    print(
-        '✅ Pedido mapeado exitosamente: ID=${pedido.id}, Cliente=${pedido.cliente}, Productos=${productos.length}, Total=${resumen.total}€');
-
-    // Log adicional para debugging
-    if (productos.isNotEmpty) {
-      print('📦 Productos mapeados:');
-      for (var i = 0; i < productos.length && i < 3; i++) {
-        final p = productos[i];
-        print('   - ${p.detalles} (${p.cantidad}x${p.precioUnidad}€)');
-      }
-      if (productos.length > 3) {
-        print('   ... y ${productos.length - 3} productos más');
-      }
-    }
-    return pedido;
   }
 
   // Limpiar filtros

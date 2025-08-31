@@ -15,6 +15,11 @@ class Pedido {
   final String? observaciones;
   final String? franja;
   final List<Producto> productos;
+  
+  // Nuevo campo para productos agrupados por categorías
+  @JsonKey(includeIfNull: false)
+  final Map<String, List<Producto>>? productosAgrupados;
+  
   final ResumenPedido resumen;
   
   // Campos adicionales para compatibilidad
@@ -43,8 +48,8 @@ class Pedido {
     this.observaciones,
     this.franja,
     required this.productos,
+    this.productosAgrupados,
     required this.resumen,
-    // Campos adicionales para compatibilidad
     this.fechaPedido,
     this.fechaEntregaEstimada,
     this.franjaHoraria,
@@ -60,21 +65,40 @@ class Pedido {
   factory Pedido.fromJson(Map<String, dynamic> json) => _$PedidoFromJson(json);
   Map<String, dynamic> toJson() => _$PedidoToJson(this);
 
+  // Método para obtener productos por categoría
+  List<Producto> getProductosPorCategoria(String categoria) {
+    if (productosAgrupados != null) {
+      return productosAgrupados![categoria] ?? [];
+    }
+    return productos;
+  }
+  
+  // Método para obtener todas las categorías disponibles
+  List<String> get categoriasDisponibles {
+    if (productosAgrupados != null) {
+      return productosAgrupados!.keys.toList();
+    }
+    return ['TODOS'];
+  }
+  
+  // Método para verificar si tiene productos agrupados
+  bool get tieneProductosAgrupados => productosAgrupados != null;
+
   // Método para obtener el color del estado
   String get estadoColor {
     switch (estado.toLowerCase()) {
       case 'preparando':
-        return '#FF9800'; // Naranja
+        return '#FF9800';
       case 'listo_recogida':
-        return '#4CAF50'; // Verde
+        return '#4CAF50';
       case 'en_reparto':
-        return '#2196F3'; // Azul
+        return '#2196F3';
       case 'entregado':
-        return '#8BC34A'; // Verde claro
+        return '#8BC34A';
       case 'cancelado':
-        return '#F44336'; // Rojo
+        return '#F44336';
       default:
-        return '#9E9E9E'; // Gris
+        return '#9E9E9E';
     }
   }
 
@@ -129,8 +153,7 @@ class Cliente {
     this.tienda,
   });
 
-  factory Cliente.fromJson(Map<String, dynamic> json) =>
-      _$ClienteFromJson(json);
+  factory Cliente.fromJson(Map<String, dynamic> json) => _$ClienteFromJson(json);
   Map<String, dynamic> toJson() => _$ClienteToJson(this);
 }
 
@@ -152,8 +175,7 @@ class DireccionEntrega {
     this.instrucciones,
   });
 
-  factory DireccionEntrega.fromJson(Map<String, dynamic> json) =>
-      _$DireccionEntregaFromJson(json);
+  factory DireccionEntrega.fromJson(Map<String, dynamic> json) => _$DireccionEntregaFromJson(json);
   Map<String, dynamic> toJson() => _$DireccionEntregaToJson(this);
 
   String get direccionCompleta {
@@ -193,6 +215,12 @@ class Producto {
   final String textoWeb;
   final int idTambo;
   
+  // Nuevos campos del JSON
+  final String? ean;
+  final int? categoriaTamboId;
+  final String? categoriaNombre;
+  final String? categoriaDescripcion;
+  
   // Campos adicionales para compatibilidad
   final String? nombre;
   final String? sku;
@@ -206,7 +234,7 @@ class Producto {
   final Map<String, dynamic>? caracteristicas;
 
   // Campos para el proceso de preparación
-  final String? estadoPreparacion; // 'pendiente', 'despachado', 'sustituido', 'no_disponible'
+  final String? estadoPreparacion;
   final String? codigoBarras;
   final String? productoSustitutoId;
   final String? productoSustitutoNombre;
@@ -228,7 +256,11 @@ class Producto {
     required this.referencia,
     required this.textoWeb,
     required this.idTambo,
-    // Campos adicionales para compatibilidad
+    // Nuevos campos
+    this.ean,
+    this.categoriaTamboId,
+    this.categoriaNombre,
+    this.categoriaDescripcion,
     this.nombre,
     this.sku,
     this.categoria,
@@ -248,8 +280,7 @@ class Producto {
     this.fechaEscaneo,
   });
 
-  factory Producto.fromJson(Map<String, dynamic> json) =>
-      _$ProductoFromJson(json);
+  factory Producto.fromJson(Map<String, dynamic> json) => _$ProductoFromJson(json);
   Map<String, dynamic> toJson() => _$ProductoToJson(this);
 
   String get cantidadTexto {
@@ -319,11 +350,9 @@ class Producto {
       estadoPreparacion: estadoPreparacion ?? this.estadoPreparacion,
       codigoBarras: codigoBarras ?? this.codigoBarras,
       productoSustitutoId: productoSustitutoId ?? this.productoSustitutoId,
-      productoSustitutoNombre:
-          productoSustitutoNombre ?? this.productoSustitutoNombre,
+      productoSustitutoNombre: productoSustitutoNombre ?? this.productoSustitutoNombre,
       productoSustitutoSku: productoSustitutoSku ?? this.productoSustitutoSku,
-      observacionesPreparacion:
-          observacionesPreparacion ?? this.observacionesPreparacion,
+      observacionesPreparacion: observacionesPreparacion ?? this.observacionesPreparacion,
       fechaEscaneo: fechaEscaneo ?? this.fechaEscaneo,
     );
   }
@@ -361,7 +390,6 @@ class ResumenPedido {
     required this.impuestos,
     required this.gastosEnvio,
     required this.total,
-    // Campos adicionales para compatibilidad
     this.subtotalProductos,
     this.iva,
     this.gastoEnvio,
@@ -370,8 +398,7 @@ class ResumenPedido {
     this.moneda,
   });
 
-  factory ResumenPedido.fromJson(Map<String, dynamic> json) =>
-      _$ResumenPedidoFromJson(json);
+  factory ResumenPedido.fromJson(Map<String, dynamic> json) => _$ResumenPedidoFromJson(json);
   Map<String, dynamic> toJson() => _$ResumenPedidoToJson(this);
 
   double get gastoEnvioTotal {
@@ -389,8 +416,7 @@ class PedidosResponse {
     required this.metadatos,
   });
 
-  factory PedidosResponse.fromJson(Map<String, dynamic> json) =>
-      _$PedidosResponseFromJson(json);
+  factory PedidosResponse.fromJson(Map<String, dynamic> json) => _$PedidosResponseFromJson(json);
   Map<String, dynamic> toJson() => _$PedidosResponseToJson(this);
 }
 
@@ -410,8 +436,7 @@ class Metadatos {
     required this.categorias,
   });
 
-  factory Metadatos.fromJson(Map<String, dynamic> json) =>
-      _$MetadatosFromJson(json);
+  factory Metadatos.fromJson(Map<String, dynamic> json) => _$MetadatosFromJson(json);
   Map<String, dynamic> toJson() => _$MetadatosToJson(this);
 }
 
@@ -427,7 +452,6 @@ class FiltrosAplicados {
     required this.tiposEntrega,
   });
 
-  factory FiltrosAplicados.fromJson(Map<String, dynamic> json) =>
-      _$FiltrosAplicadosFromJson(json);
+  factory FiltrosAplicados.fromJson(Map<String, dynamic> json) => _$FiltrosAplicadosFromJson(json);
   Map<String, dynamic> toJson() => _$FiltrosAplicadosToJson(this);
 }

@@ -37,9 +37,8 @@ class _NavegacionInteligenteWidgetState
     final productosCategoria = widget.categoriaActual != null
         ? PreparacionUtils.obtenerProductosPorCategoria(
             widget.pedido.productos,
-            widget.categoriaActual,
-            estadoFiltro: 'pendiente',
-          )
+            widget.categoriaActual!,
+          ).where((p) => p.estaPendiente).toList()
         : <Producto>[];
 
     return Container(

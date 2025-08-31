@@ -54,61 +54,58 @@ class PedidosController {
             $estado = $_GET['estado'] ?? null;
             $fecha_inicio = $_GET['fecha_inicio'] ?? null;
             $fecha_fin = $_GET['fecha_fin'] ?? null;
-
+    
             $offset = ($page - 1) * $limit;
-
-                       
-            // Por estas:
+    
+            // CORREGIDO: Usar azu_pedidos directamente en lugar de azu_envios
             $where_conditions = ["p.tipo = 'envio'"];
             $params = [];
-
+    
             if ($estado) {
-                $where_conditions[] = "e.estado = ?";
+                $where_conditions[] = "p.estado = ?";
                 $params[] = $estado;
             }
-
+    
             if ($fecha_inicio) {
                 $where_conditions[] = "DATE(p.fecha_entrega) >= ?";
                 $params[] = $fecha_inicio;
             }
-
+    
             if ($fecha_fin) {
                 $where_conditions[] = "DATE(p.fecha_entrega) <= ?";
                 $params[] = $fecha_fin;
             }
-
+    
             $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
-
-            // Consulta principal adaptada con envíos y franjas
+    
+            // CORREGIDO: Consulta usando azu_pedidos y mapeo de estados
             $sql = "
                 SELECT 
-                    e.id_envio,
                     p.id_pedido,
-                    CONCAT(c.nombre, ' ', c.apellidos) AS cliente,                    
+                    CONCAT(c.nombre, ' ', c.apellidos) AS nombre_cliente,
                     p.fecha_entrega,
                     p.franja_entrega,
                     f.inicio AS hora_inicio,
                     f.fin AS hora_fin,
-                    e.estado,
-                    CASE e.estado 
-                        WHEN '1' THEN 'En espera de preparación'
-                        WHEN '2' THEN 'Servido'
-                        WHEN '3' THEN 'Pendiente de Pago'
+                    p.estado,
+                    CASE p.estado 
+                        WHEN 1 THEN 'En espera de preparación'
+                        WHEN 2 THEN 'Servido'
+                        WHEN 3 THEN 'Pendiente de Pago'
+                        WHEN 4 THEN 'Pago TPV Correcto'
+                        WHEN 5 THEN 'Pago TPV Incorrecto'
+                        WHEN 6 THEN 'Pago con tarjeta en domicilio'
                         ELSE 'Otro'
                     END AS estado_desc,
-                    CASE e.id_empleado 
-                        WHEN 0 THEN 'Sin asignar'
-                        ELSE 'Asignado'
-                    END AS tipo_entrega,
+                    p.tipo_entrega,
                     p.total,
                     p.metodo_pago,
                     p.observaciones_generales
-                FROM azu_envios AS e
-                JOIN azu_pedidos AS p ON e.id_pedido = p.id_pedido
+                FROM azu_pedidos AS p
                 JOIN azu_clientes AS c ON p.id_cliente = c.id_cliente
                 LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id
                 $where_clause
-                ORDER BY e.id_envio DESC
+                ORDER BY p.id_pedido DESC
                 LIMIT $limit OFFSET $offset
             ";
 
@@ -118,6 +115,9 @@ class PedidosController {
 
             // Procesar los resultados para formatear las franjas horarias
             foreach ($pedidos as &$pedido) {
+                // CORREGIDO: Convertir estado a string simple
+                $pedido['estado'] = (string)$pedido['estado'];
+                
                 // Formatear franja horaria
                 if (!empty($pedido['fecha_entrega']) && $pedido['franja_entrega'] !== null) {
                     $fecha_fmt = date('d-m-Y', strtotime($pedido['fecha_entrega']));
@@ -251,20 +251,23 @@ class PedidosController {
                 JOIN azu_clientes c ON p.id_cliente = c.id_cliente
                 WHERE p.id_pedido = ?
             ";
-
+    
             $stmt = $this->db->prepare($sql);
             $stmt->execute([$id]);
             $pedido = $stmt->fetch();
-
+    
             if (!$pedido) {
                 errorResponse('Pedido no encontrado', 404);
             }
-
+    
+            // CORREGIDO: Convertir estado a string simple (igual que getAllPedidos)
+            $pedido['estado'] = (string)$pedido['estado'];
+    
             $pedido['productos'] = $this->getProductosPedido($id);
             $pedido['resumen'] = $this->getResumenPedido($id);
-
+    
             jsonResponse($pedido);
-
+    
         } catch (Exception $e) {
             errorResponse('Error al obtener pedido: ' . $e->getMessage(), 500);
         }
@@ -282,8 +285,7 @@ class PedidosController {
             $mapeo_estados = [
                 'preparando' => 1,           // En espera de preparacion
                 'preparado' => 2,            // Servido (cuando está listo)
-               // 'listo_recogida' => 2,       // Servido (mismo que preparado)
-               // 'entregado' => 2,            // Servido (entrega completada)
+                'listo_recogida' => 2,       // Servido (mismo que preparado) - AGREGADO
                 'pendiente_pago' => 3,       // Pendiente de Pago con tarjeta
                 'pago_correcto' => 4,        // Pago TPV Correcto
                 'pago_incorrecto' => 5,      // Pago TPV Incorrecto
@@ -308,12 +310,28 @@ class PedidosController {
             if ($stmt->rowCount() === 0) {
                 errorResponse('Pedido no encontrado', 404);
             }
-    
+            
+            // ACTUALIZACIÓN ADICIONAL: sincronizar estado también en azu_envios
+            // 1) Siempre actualizar estado textual
+            $sqlEnvioEstado = "UPDATE azu_envios SET estado = ? WHERE id_pedido = ?";
+            $stmtEnvioEstado = $this->db->prepare($sqlEnvioEstado);
+            $stmtEnvioEstado->execute([$estado_recibido, $id]);
+
+            // 2) Actualizar fecha_procesado SOLO para estados finales/de salida
+            $estadosFinales = ['listo_recogida', 'preparado', 'en_reparto', 'entregado'];
+            if (in_array($estado_recibido, $estadosFinales, true)) {
+                $sqlEnvioFecha = "UPDATE azu_envios SET fecha_procesado = NOW() WHERE id_pedido = ?";
+                $stmtEnvioFecha = $this->db->prepare($sqlEnvioFecha);
+                $stmtEnvioFecha->execute([$id]);
+            }
+            $enviosActualizados = $stmtEnvio->rowCount(); // Puede ser 0 si no hay registro de envío
+            
             jsonResponse([
                 'success' => true, 
                 'message' => 'Estado actualizado correctamente',
                 'estado_anterior' => $estado_recibido,
-                'id_estado_bd' => $id_estado
+                'id_estado_bd' => $id_estado,
+                'envios_actualizados' => $enviosActualizados
             ]);
     
         } catch (Exception $e) {
@@ -325,20 +343,90 @@ class PedidosController {
         $sql = "
             SELECT 
                 pp.*,
-                pr.nombre,
-                pr.sku,
-                pr.categoria,
-                pr.subcategoria,
-                pr.marca,
-                pr.codigo_barras
+                pr.nombre,                
+                GROUP_CONCAT(pe.ean SEPARATOR ',') as eans,
+                ct.id_categoria as categoria_id,
+                ct.nombre as categoria_nombre,
+                ct.descripcion as categoria_descripcion
             FROM azu_pedido_productos pp
             JOIN azu_productos pr ON pp.id_producto = pr.id_producto
+            LEFT JOIN azu_productos_ean pe ON pr.id_producto = pe.id_producto
+            LEFT JOIN azu_categorias ct ON pr.categoria = ct.id_categoria
             WHERE pp.id_pedido = ?
+            GROUP BY pp.id_producto, pp.id_pedido
         ";
-
+    
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$pedido_id]);
-        return $stmt->fetchAll();
+        $productos = $stmt->fetchAll();
+        
+        // Convertir la cadena de EANs en un array para cada producto
+        foreach ($productos as &$producto) {
+            if (!empty($producto['eans'])) {
+                $producto['eans_array'] = explode(',', $producto['eans']);
+            } else {
+                $producto['eans_array'] = [];
+            }
+        }
+        
+        // Agrupar productos por categorías principales
+        return $this->agruparProductosPorCategoria($productos);
+    }
+    
+    private function getAncestroPrincipal($categoria_id) {
+        if (!$categoria_id) {
+            return 'OTROS';
+        }
+
+        $categorias_principales_ids = [
+            'CARNICERÍA' => 603,
+            'CHARCUTERÍA AL CORTE' => 1333,
+            'FRUTERÍA' => 557
+        ];
+
+        $current_categoria_id = $categoria_id;
+
+        // Límite de 10 iteraciones para evitar bucles infinitos en caso de una jerarquía de categorías mal configurada
+        for ($i = 0; $i < 10; $i++) {
+            // Comprobar si la categoría actual es una de las principales
+            foreach ($categorias_principales_ids as $nombre => $id) {
+                if ($current_categoria_id == $id) {
+                    return $nombre;
+                }
+            }
+
+            // Obtener la categoría padre desde la base de datos
+            // Se asume que la tabla 'azu_categorias' tiene una columna 'id_parent' que referencia a 'id_categoria'
+            $sql = "SELECT id_parent FROM azu_categorias WHERE id_categoria = ?";
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([$current_categoria_id]);
+            $parent = $stmt->fetch();
+
+            // Si no hay padre o el padre es 0, hemos llegado a la raíz de la jerarquía para esta rama
+            if (!$parent || $parent['id_parent'] == 0) {
+                break;
+            }
+
+            $current_categoria_id = $parent['id_parent'];
+        }
+
+        return 'OTROS';
+    }
+
+    private function agruparProductosPorCategoria($productos) {
+        $agrupados = [
+            'CARNICERÍA' => [],
+            'CHARCUTERÍA AL CORTE' => [],
+            'FRUTERÍA' => [],
+            'OTROS' => []
+        ];
+
+        foreach ($productos as $producto) {
+            $categoria_principal = $this->getAncestroPrincipal($producto['categoria_id']);
+            $agrupados[$categoria_principal][] = $producto;
+        }
+
+        return $agrupados;
     }
 
     private function getResumenPedido($pedido_id) {

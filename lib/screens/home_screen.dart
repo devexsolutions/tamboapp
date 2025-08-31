@@ -150,9 +150,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final pedidosPendientes = provider.pedidos.where((pedido) {
       // CORREGIDO: Verificar múltiples posibles estados pendientes
       final esPendiente = pedido.estado == '1' ||
-          pedido.estado == 'pendiente' ||
-          pedido.estado == 'preparando' ||
-          pedido.estado == 'en_preparacion';
+          pedido.estado == 'pendiente';
 
       if (esPendiente) {
         print(
@@ -175,8 +173,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         '📊 [DEBUG] Total de pedidos disponibles: ${provider.pedidos.length}');
 
     final pedidosPreparados = provider.pedidos.where((pedido) {
-      // Estado preparado/servido: 2
-      final esPreparado = pedido.estado == '2';
+      // Estado preparado/servido: 2, listo_recogida, preparado
+      final esPreparado = pedido.estado == '2' ||
+          pedido.estado == 'listo_recogida' ||
+          pedido.estado == 'preparado';
 
       if (esPreparado) {
         print(

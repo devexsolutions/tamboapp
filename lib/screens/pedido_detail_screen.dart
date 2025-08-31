@@ -57,77 +57,78 @@ class PedidoDetailScreen extends StatelessWidget {
             }
 
             return Scaffold(
-          appBar: AppBar(
-            title: Text('Pedido ${pedido.id}'),
-            actions: [
-              PopupMenuButton<String>(
-                onSelected: (value) {
-                  switch (value) {
-                    case 'cambiar_estado':
-                      _mostrarDialogoCambiarEstado(context, pedido, provider);
-                      break;
-                    case 'contactar_cliente':
-                      _contactarCliente(context, pedido);
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
-                    value: 'cambiar_estado',
-                    child: Row(
-                      children: [
-                        Icon(Icons.edit),
-                        SizedBox(width: 8),
-                        Text('Cambiar estado'),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'contactar_cliente',
-                    child: Row(
-                      children: [
-                        Icon(Icons.phone),
-                        SizedBox(width: 8),
-                        Text('Contactar cliente'),
-                      ],
-                    ),
+              appBar: AppBar(
+                title: Text('Pedido ${pedido.id}'),
+                actions: [
+                  PopupMenuButton<String>(
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'cambiar_estado':
+                          _mostrarDialogoCambiarEstado(
+                              context, pedido, provider);
+                          break;
+                        case 'contactar_cliente':
+                          _contactarCliente(context, pedido);
+                          break;
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'cambiar_estado',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit),
+                            SizedBox(width: 8),
+                            Text('Cambiar estado'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'contactar_cliente',
+                        child: Row(
+                          children: [
+                            Icon(Icons.phone),
+                            SizedBox(width: 8),
+                            Text('Contactar cliente'),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Estado y tipo de entrega
-                _buildEstadoCard(context, pedido),
-                const SizedBox(height: 16),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Estado y tipo de entrega
+                    _buildEstadoCard(context, pedido),
+                    const SizedBox(height: 16),
 
-                // Información del cliente
-                _buildClienteCard(context, pedido),
-                const SizedBox(height: 16),
+                    // Información del cliente
+                    _buildClienteCard(context, pedido),
+                    const SizedBox(height: 16),
 
-                // Información de entrega
-                _buildEntregaCard(context, pedido),
-                const SizedBox(height: 16),
+                    // Información de entrega
+                    _buildEntregaCard(context, pedido),
+                    const SizedBox(height: 16),
 
-                // Productos
-                _buildProductosCard(context, pedido),
-                const SizedBox(height: 16),
+                    // Productos
+                    _buildProductosCard(context, pedido),
+                    const SizedBox(height: 16),
 
-                // Resumen de pago
-                _buildResumenCard(context, pedido),
-                const SizedBox(height: 16),
+                    // Resumen de pago
+                    _buildResumenCard(context, pedido),
+                    const SizedBox(height: 16),
 
-                // Observaciones
-                if (pedido.observacionesGenerales != null)
-                  _buildObservacionesCard(context, pedido),
-              ],
-            ),
-          ),
-        );
+                    // Observaciones
+                    if (pedido.observacionesGenerales != null)
+                      _buildObservacionesCard(context, pedido),
+                  ],
+                ),
+              ),
+            );
           },
         );
       },
@@ -357,16 +358,46 @@ class PedidoDetailScreen extends StatelessWidget {
   }
 
   Widget _buildProductosCard(BuildContext context, Pedido pedido) {
-    // Agrupar productos por categoría
-    final Map<String, List<Producto>> productosPorCategoria = {};
-    for (final producto in pedido.productos) {
-      final categoria = producto.categoria ?? 'Sin categoría';
-      if (!productosPorCategoria.containsKey(categoria)) {
-        productosPorCategoria[categoria] = [];
-      }
-      productosPorCategoria[categoria]!.add(producto);
+    // Debug: Imprimir información de categorización
+    print('🔍 [DEBUG] Productos en pedido: ${pedido.productos.length}');
+    print('🔍 [DEBUG] Tiene productos agrupados: ${pedido.tieneProductosAgrupados}');
+    
+    // Imprimir categorías de productos individuales
+    for (var i = 0; i < pedido.productos.length && i < 5; i++) {
+      final producto = pedido.productos[i];
+      print('🔍 [DEBUG] Producto $i: ${producto.detalles} - Categoría: "${producto.categoria}"');
     }
-
+    
+    if (pedido.tieneProductosAgrupados) {
+      print('🔍 [DEBUG] Categorías agrupadas disponibles: ${pedido.productosAgrupados!.keys.toList()}');
+      for (var categoria in pedido.productosAgrupados!.keys) {
+        print('🔍 [DEBUG] Categoría "$categoria": ${pedido.productosAgrupados![categoria]!.length} productos');
+      }
+    }
+  
+    // Usar productos agrupados si están disponibles
+    Map<String, List<Producto>> productosPorCategoria;
+    
+    if (pedido.tieneProductosAgrupados) {
+      // Usar la estructura agrupada del JSON
+      productosPorCategoria = pedido.productosAgrupados!;
+      print('🔍 [DEBUG] Usando estructura agrupada');
+    } else {
+      // Fallback: agrupar manualmente por categoría
+      productosPorCategoria = {};
+      for (final producto in pedido.productos) {
+        final categoria = producto.categoria ?? 'OTROS';
+        if (!productosPorCategoria.containsKey(categoria)) {
+          productosPorCategoria[categoria] = [];
+        }
+        productosPorCategoria[categoria]!.add(producto);
+      }
+      print('🔍 [DEBUG] Usando agrupación manual');
+      print('🔍 [DEBUG] Categorías manuales: ${productosPorCategoria.keys.toList()}');
+    }
+  
+    print('🔍 [DEBUG] Categorías finales a mostrar: ${productosPorCategoria.keys.toList()}');
+  
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -389,7 +420,7 @@ class PedidoDetailScreen extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                childAspectRatio: 2.5,
+                childAspectRatio: 1.6, // Cambiado de 2.5 a 1.6 para más altura
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
               ),
@@ -402,7 +433,7 @@ class PedidoDetailScreen extends StatelessWidget {
                   0.0,
                   (sum, producto) => sum + producto.subtotal,
                 );
-
+  
                 return _buildCategoriaCard(
                   context,
                   pedido,
@@ -444,14 +475,14 @@ class PedidoDetailScreen extends StatelessWidget {
               context,
               MaterialPageRoute(
                 builder: (context) => PreparacionPedidoScreen(
-                   pedidoId: pedido.id,
-                   categoriaInicial: categoria,
-                 ),
+                  pedidoId: pedido.id,
+                  categoriaInicial: categoria,
+                ),
               ),
             );
           },
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(8), // Reducido de 12 a 8
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -459,7 +490,7 @@ class PedidoDetailScreen extends StatelessWidget {
                   children: [
                     // Icono de la categoría
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(6), // Reducido de 8 a 6
                       decoration: BoxDecoration(
                         color: _getCategoriaColor(categoria).withOpacity(0.1),
                         borderRadius: BorderRadius.circular(8),
@@ -467,10 +498,10 @@ class PedidoDetailScreen extends StatelessWidget {
                       child: Icon(
                         _getCategoriaIcon(categoria),
                         color: _getCategoriaColor(categoria),
-                        size: 20,
+                        size: 18, // Reducido de 20 a 18
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6), // Reducido de 8 a 6
                     // Información de la categoría
                     Expanded(
                       child: Column(
@@ -478,7 +509,10 @@ class PedidoDetailScreen extends StatelessWidget {
                         children: [
                           Text(
                             categoria,
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12,
                                 ),
@@ -488,18 +522,20 @@ class PedidoDetailScreen extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             '$totalProductos productos',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: _getCategoriaColor(categoria),
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 11,
-                                ),
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: _getCategoriaColor(categoria),
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 11,
+                                    ),
                           ),
                           Text(
                             '${subtotal.toStringAsFixed(2)} €',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: Colors.grey[600],
-                                  fontSize: 10,
-                                ),
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: Colors.grey[600],
+                                      fontSize: 10,
+                                    ),
                           ),
                         ],
                       ),
@@ -515,54 +551,44 @@ class PedidoDetailScreen extends StatelessWidget {
   }
 
   IconData _getCategoriaIcon(String categoria) {
-    switch (categoria.toLowerCase()) {
-      case 'lácteos y huevos':
-        return Icons.egg_outlined;
-      case 'frutas y verduras':
-        return Icons.apple_outlined;
-      case 'carnes y pescados':
+    switch (categoria.toUpperCase()) {
+      case 'CARNICERÍA':
         return Icons.restaurant_outlined;
-      case 'panadería y bollería':
-        return Icons.bakery_dining_outlined;
-      case 'bebidas':
-        return Icons.local_drink_outlined;
-      case 'alimentación seca':
-        return Icons.grain_outlined;
-      case 'conservas':
-        return Icons.inventory_2_outlined;
-      case 'aceites y vinagres':
-        return Icons.water_drop_outlined;
-      case 'limpieza':
-        return Icons.cleaning_services_outlined;
-      case 'higiene':
-        return Icons.soap_outlined;
+      case 'CARNICERIA':
+        return Icons.restaurant_outlined;
+      case 'CHARCUTERÍA AL CORTE':
+        return Icons.lunch_dining_outlined;
+      case 'CHARCUTERIA AL CORTE':
+        return Icons.lunch_dining_outlined;
+      case 'CHARCUTERÍA':
+        return Icons.lunch_dining_outlined;
+      case 'CHARCUTERIA':
+        return Icons.lunch_dining_outlined;
+      case 'FRUTERÍA':
+        return Icons.apple_outlined;
+      case 'FRUTERIA':
+        return Icons.apple_outlined;
+      case 'OTROS':
+        return Icons.shopping_basket_outlined;
       default:
         return Icons.shopping_basket_outlined;
     }
   }
 
   Color _getCategoriaColor(String categoria) {
-    switch (categoria.toLowerCase()) {
-      case 'lácteos y huevos':
-        return Colors.blue;
-      case 'frutas y verduras':
-        return Colors.green;
-      case 'carnes y pescados':
+    switch (categoria.toUpperCase()) {
+      case 'CARNICERÍA':
+      case 'CARNICERIA':
         return Colors.red;
-      case 'panadería y bollería':
+      case 'CHARCUTERÍA AL CORTE':
+      case 'CHARCUTERIA AL CORTE':
+      case 'CHARCUTERÍA':
+      case 'CHARCUTERIA':
         return Colors.orange;
-      case 'bebidas':
-        return Colors.cyan;
-      case 'alimentación seca':
-        return Colors.brown;
-      case 'conservas':
-        return Colors.purple;
-      case 'aceites y vinagres':
-        return Colors.amber;
-      case 'limpieza':
-        return Colors.teal;
-      case 'higiene':
-        return Colors.pink;
+      case 'FRUTERÍA':
+      case 'FRUTERIA':
+        return Colors.green;
+      case 'OTROS':
       default:
         return Colors.grey;
     }

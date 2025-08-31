@@ -47,6 +47,55 @@ class _ListaProductosWidgetState extends State<ListaProductosWidget> {
     widget.onProductoActualChanged(producto);
   }
 
+  // Método corregido para obtener productos filtrados
+  List<Producto> _obtenerProductosFiltrados() {
+    if (widget.categoriaFiltrada == null) {
+      return widget.pedido.productos;
+    }
+    
+    // Usar el nuevo método del modelo Pedido
+    if (widget.pedido.tieneProductosAgrupados) {
+      return widget.pedido.getProductosPorCategoria(widget.categoriaFiltrada!);
+    }
+    
+    // Fallback: filtrar usando el mapeo a categorías padre
+    return widget.pedido.productos.where((producto) {
+      final categoriaPadre = _mapearACategoriaPadre(producto.categoriaNombre ?? '');
+      return categoriaPadre == widget.categoriaFiltrada;
+    }).toList();
+  }
+
+  /// Mapea categorías específicas a las 4 categorías padre
+  String _mapearACategoriaPadre(String categoriaEspecifica) {
+    final categoria = categoriaEspecifica.toLowerCase();
+    
+    // Mapeo basado en las categorías que aparecen en los productos
+    if (categoria.contains('carne') || 
+        categoria.contains('pollo') || 
+        categoria.contains('pescado') ||
+        categoria.contains('carnicería')) {
+      return 'CARNICERÍA';
+    }
+    
+    if (categoria.contains('charcutería') || 
+        categoria.contains('charcuteria') ||
+        categoria.contains('embutido') ||
+        categoria.contains('jamón') ||
+        categoria.contains('jamon')) {
+      return 'CHARCUTERÍA AL CORTE';
+    }
+    
+    if (categoria.contains('fruta') || 
+        categoria.contains('verdura') ||
+        categoria.contains('frutería') ||
+        categoria.contains('fruteria')) {
+      return 'FRUTERÍA';
+    }
+    
+    // Todo lo demás va a OTROS
+    return 'OTROS';
+  }
+
   IconData _getCategoriaIcon(String categoria) {
     switch (categoria.toLowerCase()) {
       case 'lácteos y huevos':
@@ -103,11 +152,8 @@ class _ListaProductosWidgetState extends State<ListaProductosWidget> {
 
   @override
   Widget build(BuildContext context) {
-    // Filtrar productos por categoría si hay filtro activo
-    final productosFiltrados = widget.categoriaFiltrada != null
-        ? PreparacionUtils.obtenerProductosPorCategoria(
-            widget.pedido.productos, widget.categoriaFiltrada)
-        : widget.pedido.productos;
+    // Usar el método corregido para filtrar productos
+    final productosFiltrados = _obtenerProductosFiltrados();
 
     // Calcular estadísticas optimizadas
     final estadisticas =

@@ -17,7 +17,8 @@ class PedidoCard extends StatefulWidget {
     '3': 'Pendiente de Pago con Tarjeta',
     '4': 'Pago TPV correcto',
     '5': 'Pago TPV incorrecto',
-    '6': 'Pago con tarjeta en domicilio'
+    '6': 'Pago con tarjeta en domicilio',
+    '7': 'En preración'
   };
 
   const PedidoCard({
@@ -178,8 +179,8 @@ class _PedidoCardState extends State<PedidoCard> {
                         LinearProgressIndicator(
                           value: _progresoPreparacion!['progreso'],
                           backgroundColor: Colors.orange[100],
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.orange),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                              Colors.orange),
                         ),
                       ],
                     ),
@@ -282,7 +283,7 @@ class _PedidoCardState extends State<PedidoCard> {
                           const Icon(Icons.shopping_cart_outlined, size: 16),
                           const SizedBox(width: 4),
                           Text(
-                            '${widget.pedido.productos.length} productos',
+                            '${widget.pedido.resumen.totalProductos} productos',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

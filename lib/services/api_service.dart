@@ -244,9 +244,11 @@ class ApiService {
         queryParams['tipo_entrega'] = tipoEntrega;
       }
 
-      final uri = Uri.parse('$baseUrl/pedidos').replace(
+      /* final uri = Uri.parse('$baseUrl/pedidos').replace(
         queryParameters: queryParams,
-      );
+      );*/
+
+      final uri = Uri.parse('$baseUrl/pedidos');
 
       _logRequest('GET', uri.toString(), _headers);
 

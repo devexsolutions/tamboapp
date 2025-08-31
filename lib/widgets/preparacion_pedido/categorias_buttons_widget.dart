@@ -16,16 +16,29 @@ class CategoriasButtonsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Agrupar productos por categoría
-    final Map<String, List<Producto>> productosPorCategoria = {};
-    for (final producto in pedido.productos) {
-      final categoria = producto.categoria ?? 'Sin categoría';
-      if (!productosPorCategoria.containsKey(categoria)) {
-        productosPorCategoria[categoria] = [];
+    // Usar productosAgrupados si está disponible, sino agrupar manualmente
+    Map<String, List<Producto>> productosPorCategoria;
+    
+    if (pedido.tieneProductosAgrupados) {
+      productosPorCategoria = pedido.productosAgrupados!;
+    } else {
+      // Fallback: agrupar por las 4 categorías padre
+      productosPorCategoria = {
+        'CARNICERÍA': [],
+        'CHARCUTERÍA AL CORTE': [],
+        'FRUTERÍA': [],
+        'OTROS': [],
+      };
+      
+      for (final producto in pedido.productos) {
+        final categoriaPadre = _mapearACategoriaPadre(producto.categoriaNombre ?? '');
+        productosPorCategoria[categoriaPadre]!.add(producto);
       }
-      productosPorCategoria[categoria]!.add(producto);
+      
+      // Eliminar categorías vacías
+      productosPorCategoria.removeWhere((key, value) => value.isEmpty);
     }
-
+    
     return Container(
       margin: const EdgeInsets.all(16),
       child: Column(
@@ -43,7 +56,7 @@ class CategoriasButtonsWidget extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              childAspectRatio: 2.5,
+              childAspectRatio: 1.0, // Cambiado de 1.2 a 1.0 para más altura
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
             ),
@@ -80,7 +93,7 @@ class CategoriasButtonsWidget extends StatelessWidget {
     final isParcialmenteServido = isCompleted && noDisponibles > 0;
     final isSelected = categoriaFiltrada == categoria;
     final progress = total > 0 ? procesados / total : 0.0;
-
+  
     return Container(
       decoration: BoxDecoration(
         color: isSelected
@@ -120,81 +133,68 @@ class CategoriasButtonsWidget extends StatelessWidget {
             }
           },
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(8),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Row(
-                  children: [
-                    // Icono de la categoría
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: _getCategoriaColor(categoria).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
+                // Icono centrado
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: _getCategoriaColor(categoria).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    _getCategoriaIcon(categoria),
+                    color: _getCategoriaColor(categoria),
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                
+                // Nombre de la categoría centrado
+                Text(
+                  categoria,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
                       ),
-                      child: Icon(
-                        _getCategoriaIcon(categoria),
-                        color: _getCategoriaColor(categoria),
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // Nombre de la categoría
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            categoria,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          // Barra de progreso mini
-                          LinearProgressIndicator(
-                            value: progress,
-                            backgroundColor: Colors.grey[200],
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              isParcialmenteServido
-                                  ? AppTheme.warningColor
-                                  : isCompleted
-                                      ? AppTheme.successColor
-                                      : _getCategoriaColor(categoria),
-                            ),
-                            minHeight: 3,
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Contador
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: isParcialmenteServido
-                            ? AppTheme.warningColor
-                            : isCompleted
-                                ? AppTheme.successColor
-                                : Colors.grey[400],
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$procesados/$total',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                
+                // Barra de progreso
+                LinearProgressIndicator(
+                  value: progress,
+                  backgroundColor: Colors.grey[200],
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    isParcialmenteServido
+                        ? AppTheme.warningColor
+                        : isCompleted
+                            ? AppTheme.successColor
+                            : _getCategoriaColor(categoria),
+                  ),
+                  minHeight: 3,
+                ),
+                const SizedBox(height: 3),
+                
+                // Contador centrado
+                Text(
+                  '$procesados/$total',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: isParcialmenteServido
+                        ? AppTheme.warningColor
+                        : isCompleted
+                            ? AppTheme.successColor
+                            : Colors.grey[600],
+                  ),
                 ),
               ],
             ),
@@ -205,56 +205,67 @@ class CategoriasButtonsWidget extends StatelessWidget {
   }
 
   IconData _getCategoriaIcon(String categoria) {
-    switch (categoria.toLowerCase()) {
-      case 'lácteos y huevos':
-        return Icons.egg_outlined;
-      case 'frutas y verduras':
-        return Icons.apple_outlined;
-      case 'carnes y pescados':
+    switch (categoria.toUpperCase()) {
+      case 'CARNICERÍA':
+      case 'CARNICERIA':
         return Icons.restaurant_outlined;
-      case 'panadería y bollería':
-        return Icons.bakery_dining_outlined;
-      case 'bebidas':
-        return Icons.local_drink_outlined;
-      case 'alimentación seca':
-        return Icons.grain_outlined;
-      case 'conservas':
-        return Icons.inventory_2_outlined;
-      case 'aceites y vinagres':
-        return Icons.water_drop_outlined;
-      case 'limpieza':
-        return Icons.cleaning_services_outlined;
-      case 'higiene':
-        return Icons.soap_outlined;
+      case 'CHARCUTERÍA':
+      case 'CHARCUTERIA':
+        return Icons.lunch_dining_outlined;
+      case 'FRUTERÍA':
+      case 'FRUTERIA':
+        return Icons.apple_outlined;
+      case 'OTROS':
       default:
         return Icons.shopping_basket_outlined;
     }
   }
 
   Color _getCategoriaColor(String categoria) {
-    switch (categoria.toLowerCase()) {
-      case 'lácteos y huevos':
-        return Colors.blue;
-      case 'frutas y verduras':
-        return Colors.green;
-      case 'carnes y pescados':
+    switch (categoria.toUpperCase()) {
+      case 'CARNICERÍA':
+      case 'CARNICERIA':
         return Colors.red;
-      case 'panadería y bollería':
+      case 'CHARCUTERÍA':
+      case 'CHARCUTERIA':
         return Colors.orange;
-      case 'bebidas':
-        return Colors.cyan;
-      case 'alimentación seca':
-        return Colors.brown;
-      case 'conservas':
-        return Colors.purple;
-      case 'aceites y vinagres':
-        return Colors.amber;
-      case 'limpieza':
-        return Colors.teal;
-      case 'higiene':
-        return Colors.pink;
+      case 'FRUTERÍA':
+      case 'FRUTERIA':
+        return Colors.green;
+      case 'OTROS':
       default:
         return Colors.grey;
     }
+  }
+
+  /// Mapea categorías específicas a las 4 categorías padre
+  String _mapearACategoriaPadre(String categoriaEspecifica) {
+    final categoria = categoriaEspecifica.toLowerCase();
+    
+    // Mapeo basado en las categorías que aparecen en los productos
+    if (categoria.contains('carne') || 
+        categoria.contains('pollo') || 
+        categoria.contains('pescado') ||
+        categoria.contains('carnicería')) {
+      return 'CARNICERÍA';
+    }
+    
+    if (categoria.contains('charcutería') || 
+        categoria.contains('charcuteria') ||
+        categoria.contains('embutido') ||
+        categoria.contains('jamón') ||
+        categoria.contains('jamon')) {
+      return 'CHARCUTERÍA AL CORTE';
+    }
+    
+    if (categoria.contains('fruta') || 
+        categoria.contains('verdura') ||
+        categoria.contains('frutería') ||
+        categoria.contains('fruteria')) {
+      return 'FRUTERÍA';
+    }
+    
+    // Todo lo demás va a OTROS
+    return 'OTROS';
   }
 }

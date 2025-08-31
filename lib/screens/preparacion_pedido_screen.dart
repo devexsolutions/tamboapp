@@ -339,9 +339,11 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     // 1. Todos los productos están procesados
     // 2. El pedido NO está ya en estado 'listo_recogida'
     // 3. El pedido NO tiene estado '2' (servido)
+    // 4. El pedido NO tiene estado 'preparado' (agregado)
     if (productosProcesados == totalProductos && 
         pedido.estado != 'listo_recogida' && 
-        pedido.estado != '2') {
+        pedido.estado != '2' &&
+        pedido.estado != 'preparado') {
       return FloatingActionButton.extended(
         onPressed: () => _completarPreparacion(context, provider, pedido),
         icon: const Icon(Icons.check_circle),
@@ -358,6 +360,7 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       // CORREGIDO: Cambiar 'preparado' por 'listo_recogida' (estado válido)
       await provider.actualizarEstadoPedido(widget.pedidoId, 'listo_recogida');
       if (mounted) {
+        setState(() {}); // Forzar reconstrucción para reflejar el nuevo estado
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Pedido completado exitosamente'),
@@ -415,7 +418,12 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                 );
               }
 
-              return _buildPedidoContent(context, provider, pedidoCargado);
+              // Tomar SIEMPRE la instancia viva del provider si ya existe
+              final pedidoMostrado = provider.pedidos.firstWhere(
+                (p) => p.id == pedidoCargado.id,
+                orElse: () => pedidoCargado,
+              );
+              return _buildPedidoContent(context, provider, pedidoMostrado);
             },
           );
         }
