@@ -169,9 +169,9 @@ Producto _$ProductoFromJson(Map<String, dynamic> json) => Producto(
       caracteristicas: json['caracteristicas'] as Map<String, dynamic>?,
       estadoPreparacion: json['estadoPreparacion'] as String?,
       codigoBarras: json['codigoBarras'] as String?,
-      productoSustitutoId: json['productoSustitutoId'] as String?,
-      productoSustitutoNombre: json['productoSustitutoNombre'] as String?,
-      productoSustitutoSku: json['productoSustitutoSku'] as String?,
+      productoSustitutoId: _intToString(json['producto_sustituto_id']),
+      productoSustitutoNombre: json['producto_sustituto_nombre'] as String?,
+      productoSustitutoSku: json['producto_sustituto_sku'] as String?,
       observacionesPreparacion: json['observacionesPreparacion'] as String?,
       fechaEscaneo: json['fechaEscaneo'] == null
           ? null
@@ -208,9 +208,9 @@ Map<String, dynamic> _$ProductoToJson(Producto instance) => <String, dynamic>{
       'caracteristicas': instance.caracteristicas,
       'estadoPreparacion': instance.estadoPreparacion,
       'codigoBarras': instance.codigoBarras,
-      'productoSustitutoId': instance.productoSustitutoId,
-      'productoSustitutoNombre': instance.productoSustitutoNombre,
-      'productoSustitutoSku': instance.productoSustitutoSku,
+      'producto_sustituto_id': instance.productoSustitutoId,
+      'producto_sustituto_nombre': instance.productoSustitutoNombre,
+      'producto_sustituto_sku': instance.productoSustitutoSku,
       'observacionesPreparacion': instance.observacionesPreparacion,
       'fechaEscaneo': instance.fechaEscaneo?.toIso8601String(),
     };

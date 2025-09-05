@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -647,6 +646,102 @@ class ApiService {
       return _handleResponse(response);
     } catch (e) {
       _logError('deleteSustitucion', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> addProductoAPedido({
+    required int pedidoId,
+    required int idProducto,
+    double cantidad = 1.0,
+    double? precioUnitario,
+  }) async {
+    try {
+      final url = '$baseUrl/pedidos/$pedidoId/productos';
+      final body = json.encode({
+        'id_producto': idProducto,
+        'cantidad': cantidad,
+        if (precioUnitario != null) 'precio_unitario': precioUnitario,
+      });
+
+      _logRequest('POST', url, _headers, body);
+
+      final response = await http.post(
+        Uri.parse(url),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('addProductoAPedido', e);
+      throw ApiException(
+        message: 'Error al añadir producto al pedido: $e',
+        statusCode: 0,
+      );
+    }
+  }
+
+  // Nuevo método en ApiService
+  Future<Map<String, dynamic>> updateEstadoProducto({
+    required int pedidoId,
+    required int productoId,
+    required String estado,
+  }) async {
+    try {
+      final url = '$baseUrl/pedidos/$pedidoId/productos/$productoId/estado';
+      final body = json.encode({
+        'estado': estado,
+      });
+
+      _logRequest('PUT', url, _headers, body);
+
+      final response = await http.put(
+        Uri.parse(url),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('updateEstadoProducto', e);
+      throw ApiException(
+        message: 'Error al actualizar estado del producto: $e',
+        statusCode: 0,
+      );
+    }
+  }
+
+  // Nuevo método para sustitución completa
+  Future<Map<String, dynamic>> sustituirProducto({
+    required int pedidoId,
+    required int productoId,
+    required int idProductoSustituto,
+    required double cantidad,
+    String? observaciones,
+  }) async {
+    try {
+      final body = json.encode({
+        'id_producto_sustituto': idProductoSustituto,
+        'cantidad': cantidad,
+        'observaciones': observaciones,
+      });
+
+      _logRequest(
+          'PUT',
+          '$baseUrl/pedidos/$pedidoId/productos/$productoId/sustituir',
+          _headers,
+          body);
+
+      final response = await http.put(
+        Uri.parse('$baseUrl/pedidos/$pedidoId/productos/$productoId/sustituir'),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('sustituirProducto', e);
       throw _handleError(e);
     }
   }

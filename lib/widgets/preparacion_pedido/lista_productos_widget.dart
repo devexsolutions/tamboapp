@@ -58,10 +58,9 @@ class _ListaProductosWidgetState extends State<ListaProductosWidget> {
       return widget.pedido.getProductosPorCategoria(widget.categoriaFiltrada!);
     }
     
-    // Fallback: filtrar usando el mapeo a categorías padre
+    // Fallback: filtrar usando la categoría ya asignada correctamente
     return widget.pedido.productos.where((producto) {
-      final categoriaPadre = _mapearACategoriaPadre(producto.categoriaNombre ?? '');
-      return categoriaPadre == widget.categoriaFiltrada;
+      return producto.categoria == widget.categoriaFiltrada;
     }).toList();
   }
 

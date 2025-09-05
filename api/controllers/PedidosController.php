@@ -1,4 +1,5 @@
 <?php
+
 require_once 'config/database.php';
 
 class PedidosController {
@@ -15,28 +16,40 @@ class PedidosController {
             errorResponse('Token inválido', 401);
         }*/
 
+		//print_r ($path_parts);
+		//die();
         switch ($method) {
             case 'GET':
                 if (empty($path_parts[0])) {
                     $this->getAllPedidos();
                 } elseif ($path_parts[0] === 'search') {
-                    $this->searchPedidos();
+                   $this->searchPedidos();
                 } else {
                     $this->getPedidoById($path_parts[0]);
                 }
                 break;
             case 'POST':
-                $this->createPedido();
-                break;
+                if (!empty($path_parts[0]) && isset($path_parts[1]) && $path_parts[1] === 'productos') {
+					$this->addProductoPedido($path_parts[0]);
+				} else {
+					$this->createPedido();
+				}
+				break;
             case 'PUT':
                 if (!empty($path_parts[0])) {
-                    if ($path_parts[1] === 'estado') {
-                        $this->updateEstadoPedido($path_parts[0]);
-                    } else {
-                        $this->updatePedido($path_parts[0]);
-                    }
-                }
-                break;
+					if ($path_parts[1] === 'estado') {
+						$this->updateEstadoPedido($path_parts[0]);
+					} elseif ($path_parts[1] === 'productos' && !empty($path_parts[2]) && $path_parts[3] === 'estado') {
+						// Endpoint existente: PUT /api/pedidos/{id}/productos/{producto_id}/estado
+						$this->updateEstadoProducto($path_parts[0], $path_parts[2]);
+					} elseif ($path_parts[1] === 'productos' && !empty($path_parts[2]) && $path_parts[3] === 'sustituir') {
+						// NUEVO endpoint: PUT /api/pedidos/{id}/productos/{producto_id}/sustituir
+						$this->sustituirProducto($path_parts[0], $path_parts[2]);
+					} else {
+						$this->updatePedido($path_parts[0]);
+					}
+				}
+				break;				
             case 'DELETE':
                 if (!empty($path_parts[0])) {
                     $this->deletePedido($path_parts[0]);
@@ -46,67 +59,68 @@ class PedidosController {
                 errorResponse('Método no permitido', 405);
         }
     }
-
-    private function getAllPedidos() {
+	private function getAllPedidos() {
         try {
             $page = (int)($_GET['page'] ?? 1);
             $limit = (int)($_GET['limit'] ?? 20);
             $estado = $_GET['estado'] ?? null;
             $fecha_inicio = $_GET['fecha_inicio'] ?? null;
             $fecha_fin = $_GET['fecha_fin'] ?? null;
-    
+
             $offset = ($page - 1) * $limit;
-    
-            // CORREGIDO: Usar azu_pedidos directamente en lugar de azu_envios
+
+                       
+            // Por estas:
             $where_conditions = ["p.tipo = 'envio'"];
             $params = [];
-    
+
             if ($estado) {
-                $where_conditions[] = "p.estado = ?";
+                $where_conditions[] = "e.estado = ?";
                 $params[] = $estado;
             }
-    
+
             if ($fecha_inicio) {
                 $where_conditions[] = "DATE(p.fecha_entrega) >= ?";
                 $params[] = $fecha_inicio;
             }
-    
+
             if ($fecha_fin) {
                 $where_conditions[] = "DATE(p.fecha_entrega) <= ?";
                 $params[] = $fecha_fin;
             }
-    
+
             $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
-    
-            // CORREGIDO: Consulta usando azu_pedidos y mapeo de estados
+
+            // Consulta principal adaptada con envíos y franjas
             $sql = "
                 SELECT 
+                    e.id_envio,
                     p.id_pedido,
-                    CONCAT(c.nombre, ' ', c.apellidos) AS nombre_cliente,
+                    CONCAT(c.nombre, ' ', c.apellidos) AS nombre_cliente,                    
                     p.fecha_entrega,
                     p.franja_entrega,
                     f.inicio AS hora_inicio,
                     f.fin AS hora_fin,
-                    p.estado,
-                    CASE p.estado 
-                        WHEN 1 THEN 'En espera de preparación'
-                        WHEN 2 THEN 'Servido'
-                        WHEN 3 THEN 'Pendiente de Pago'
-                        WHEN 4 THEN 'Pago TPV Correcto'
-                        WHEN 5 THEN 'Pago TPV Incorrecto'
-                        WHEN 6 THEN 'Pago con tarjeta en domicilio'
+                    e.estado,
+                    CASE e.estado 
+                        WHEN '1' THEN 'En espera de preparación'
+                        WHEN '2' THEN 'Servido'
+                        WHEN '3' THEN 'Pendiente de Pago'
                         ELSE 'Otro'
                     END AS estado_desc,
-                    p.tipo_entrega,
+                    CASE e.id_empleado 
+                        WHEN 0 THEN 'Sin asignar'
+                        ELSE 'Asignado'
+                    END AS tipo_entrega,
                     p.total,
                     p.metodo_pago,
-                    p.observaciones_generales
-                FROM azu_pedidos AS p
+                    p.observaciones
+                FROM azu_envios AS e
+                JOIN azu_pedidos AS p ON e.id_pedido = p.id_pedido
                 JOIN azu_clientes AS c ON p.id_cliente = c.id_cliente
                 LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id
                 $where_clause
-                ORDER BY p.id_pedido DESC
-                LIMIT $limit OFFSET $offset
+                ORDER BY e.id_envio DESC                
             ";
 
             $stmt = $this->db->prepare($sql);
@@ -115,9 +129,8 @@ class PedidosController {
 
             // Procesar los resultados para formatear las franjas horarias
             foreach ($pedidos as &$pedido) {
-                // CORREGIDO: Convertir estado a string simple
-                $pedido['estado'] = (string)$pedido['estado'];
-                
+				// AGREGADO: Convertir estado a string para consistencia
+				$pedido['estado'] = (string)$pedido['estado'];
                 // Formatear franja horaria
                 if (!empty($pedido['fecha_entrega']) && $pedido['franja_entrega'] !== null) {
                     $fecha_fmt = date('d-m-Y', strtotime($pedido['fecha_entrega']));
@@ -169,6 +182,117 @@ class PedidosController {
             errorResponse('Error al obtener pedidos: ' . $e->getMessage(), 500);
         }
     }
+	
+	
+	
+
+    private function getProductosPedido($pedido_id) {
+        $sql = "
+            SELECT 
+                pp.*,
+                pr.texto_web,                
+                GROUP_CONCAT(pe.ean SEPARATOR ',') as eans,
+                pr.id_cat_web as categoria_id,
+                ct.nombre as categoria_nombre,
+                ct.nombre as categoria_descripcion,
+                CASE 
+                    WHEN pp.servido = 'si' THEN 'despachado'
+                    WHEN pp.servido = 'no_disponible' THEN 'no_disponible'
+                    WHEN pp.servido = 'cancelado' THEN 'cancelado'
+                    WHEN pp.servido = 'sustituido' THEN 'sustituido'
+                    ELSE 'pendiente'
+                END as estado_preparacion,
+                -- Agregar campos del producto sustituto (corregidos)
+                ps.id_sustituto as producto_sustituto_id,
+                pr_sust.texto_web as producto_sustituto_nombre,
+                pr_sust.referencia as producto_sustituto_sku
+            FROM azu_pedidos_productos pp
+            JOIN azu_productos pr ON pp.id_producto = pr.id_producto
+            LEFT JOIN azu_productos_ean pe ON pr.id_producto = pe.id_producto
+            LEFT JOIN azu_categorias_tambo ct ON pr.id_cat_web = ct.id_tambo
+            -- Agregar JOIN con tabla de sustituciones
+            LEFT JOIN azu_pedidos_sustituciones ps ON pp.id_producto = ps.id_sustituido 
+                AND ps.id_envio = (SELECT id_envio FROM azu_envios WHERE id_pedido = ?)
+            LEFT JOIN azu_productos pr_sust ON ps.id_sustituto = pr_sust.id_producto
+            WHERE pp.id_pedido = ?
+            GROUP BY pp.id_producto, pp.id_pedido
+        ";
+    
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$pedido_id, $pedido_id]); // Dos parámetros ahora
+        $productos = $stmt->fetchAll();
+        
+        // Convertir la cadena de EANs en un array para cada producto
+        foreach ($productos as &$producto) {
+            if (!empty($producto['eans'])) {
+                $producto['eans_array'] = explode(',', $producto['eans']);
+            } else {
+                $producto['eans_array'] = [];
+            }
+        }
+
+        // Agrupar productos por categorías principales
+        return $this->agruparProductosPorCategoria($productos);
+    }
+
+	
+	private function getAncestroPrincipal($categoria_id) {
+        if (!$categoria_id) {
+            return 'OTROS';
+        }
+
+        $categorias_principales_ids = [
+            'CARNICERÍA' => 603,
+			'CHARCUTERÍA AL CORTE' => 640,
+            //'CHARCUTERÍA AL CORTE' => 1333,
+            'FRUTERÍA' => 557
+        ];
+
+        $current_categoria_id = $categoria_id;
+
+        // Límite de 10 iteraciones para evitar bucles infinitos en caso de una jerarquía de categorías mal configurada
+        for ($i = 0; $i < 10; $i++) {
+            // Comprobar si la categoría actual es una de las principales
+            foreach ($categorias_principales_ids as $nombre => $id) {
+                if ($current_categoria_id == $id) {
+                    return $nombre;
+                }
+            }
+
+            // Obtener la categoría padre desde la base de datos
+            // Se asume que la tabla 'azu_categorias' tiene una columna 'id_parent' que referencia a 'id_categoria'
+            $sql = "SELECT id_padre FROM azu_categorias WHERE id_categoria = ?";
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([$current_categoria_id]);
+            $parent = $stmt->fetch();
+
+            // Si no hay padre o el padre es 0, hemos llegado a la raíz de la jerarquía para esta rama
+            if (!$parent || $parent['id_padre'] == 0) {
+                break;
+            }
+
+            $current_categoria_id = $parent['id_padre'];
+        }
+
+        return 'OTROS';
+    }
+
+    private function agruparProductosPorCategoria($productos) {
+        $agrupados = [
+            'CARNICERÍA' => [],
+            'CHARCUTERÍA AL CORTE' => [],
+            'FRUTERÍA' => [],
+            'OTROS' => []
+        ];
+
+        foreach ($productos as $producto) {
+            $categoria_principal = $this->getAncestroPrincipal($producto['categoria_id']);
+            $agrupados[$categoria_principal][] = $producto;
+        }
+
+        return $agrupados;
+    }
+	
 
     private function searchPedidos() {
         try {
@@ -180,39 +304,42 @@ class PedidosController {
 
             $sql = "
                 SELECT 
+                    e.id_envio,
                     p.id_pedido,
-                    p.fecha_pedido,
-                    p.fecha_entrega_estimada,
-                    p.tipo_entrega,
-                    p.franja_horaria,
-                    p.estado,
-                    p.observaciones_generales,
-                    p.metodo_pago,
-                    p.estado_pago,
-                    p.repartidor,
-                    p.vehiculo,
-                    p.codigo_recogida,
-                    p.tiempo_estimado_llegada,
+                    CONCAT(c.nombre, ' ', c.apellidos) AS cliente,                    
+                    p.fecha_entrega,
+                    p.franja_entrega,
+                    f.inicio AS hora_inicio,
+                    f.fin AS hora_fin,
+                    e.estado,
+                    CASE e.estado 
+                        WHEN '1' THEN 'En espera de preparación'
+                        WHEN '2' THEN 'Servido'
+                        WHEN '3' THEN 'Pendiente de Pago'
+                        ELSE 'Otro'
+                    END AS estado_desc,
+                    CASE e.id_empleado 
+                        WHEN 0 THEN 'Sin asignar'
+                        ELSE 'Asignado'
+                    END AS tipo_entrega,
                     p.total,
-                    c.id_cliente,
+                    p.metodo_pago,
+                    p.observaciones,
+					c.id_cliente,
                     c.nombre,
                     c.apellidos,
                     c.email,
-                    c.telefono,
-                    c.direccion,
-                    c.ciudad,
-                    c.codigo_postal,
-                    c.provincia
-                FROM azu_pedidos p
+                    c.telefono                    
+                FROM azu_envios AS e                    
+                JOIN azu_pedidos AS p ON e.id_pedido = p.id_pedido
                 JOIN azu_clientes c ON p.id_cliente = c.id_cliente
+				LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id
                 WHERE 
                     p.id_pedido LIKE ? OR
                     c.nombre LIKE ? OR
                     c.apellidos LIKE ? OR
                     c.email LIKE ? OR
-                    c.telefono LIKE ?
-                ORDER BY p.fecha_pedido DESC
-                LIMIT 50
+                    c.telefono LIKE ?                               
             ";
 
             $search_term = "%$query%";
@@ -234,44 +361,38 @@ class PedidosController {
     }
 
     private function getPedidoById($id) {
-        try {
-            $sql = "
-                SELECT 
-                    p.*,
-                    c.id_cliente,
-                    c.nombre,
-                    c.apellidos,
-                    c.email,
-                    c.telefono,
-                    c.direccion,
-                    c.ciudad,
-                    c.codigo_postal,
-                    c.provincia
-                FROM azu_pedidos p
-                JOIN azu_clientes c ON p.id_cliente = c.id_cliente
-                WHERE p.id_pedido = ?
-            ";
-    
-            $stmt = $this->db->prepare($sql);
-            $stmt->execute([$id]);
-            $pedido = $stmt->fetch();
-    
-            if (!$pedido) {
-                errorResponse('Pedido no encontrado', 404);
-            }
-    
-            // CORREGIDO: Convertir estado a string simple (igual que getAllPedidos)
-            $pedido['estado'] = (string)$pedido['estado'];
-    
-            $pedido['productos'] = $this->getProductosPedido($id);
-            $pedido['resumen'] = $this->getResumenPedido($id);
-    
-            jsonResponse($pedido);
-    
-        } catch (Exception $e) {
-            errorResponse('Error al obtener pedido: ' . $e->getMessage(), 500);
-        }
-    }
+		try {
+			$sql = "
+				SELECT 
+					p.*,
+					c.id_cliente,
+					c.nombre,
+					c.apellidos,
+					c.email,
+					c.telefono					
+				FROM azu_pedidos p
+				JOIN azu_clientes c ON p.id_cliente = c.id_cliente
+				WHERE p.id_pedido = ?
+			";
+
+			$stmt = $this->db->prepare($sql);
+			$stmt->execute([$id]);
+			$pedido = $stmt->fetch();
+
+			if (!$pedido) {
+				errorResponse('Pedido no encontrado', 404);
+			}
+
+			//$pedido['estado'] = (string)$pedido['estado'];
+			$pedido['productos'] = $this->getProductosPedido($id);
+			$pedido['resumen'] = $this->getResumenPedido($id);
+
+			jsonResponse($pedido);
+
+		} catch (Exception $e) {
+			errorResponse('Error al obtener pedido: ' . $e->getMessage(), 500);
+		}
+	}
 
     private function updateEstadoPedido($id) {
         try {
@@ -303,7 +424,7 @@ class PedidosController {
     
             $id_estado = $mapeo_estados[$estado_recibido];
     
-            $sql = "UPDATE azu_pedidos SET estado = ?, fecha_actualizacion = NOW() WHERE id_pedido = ?";
+            $sql = "UPDATE azu_pedidos SET id_estado = ? WHERE id_pedido = ?";
             $stmt = $this->db->prepare($sql);
             $stmt->execute([$id_estado, $id]);
     
@@ -315,7 +436,7 @@ class PedidosController {
             // 1) Siempre actualizar estado textual
             $sqlEnvioEstado = "UPDATE azu_envios SET estado = ? WHERE id_pedido = ?";
             $stmtEnvioEstado = $this->db->prepare($sqlEnvioEstado);
-            $stmtEnvioEstado->execute([$estado_recibido, $id]);
+            $stmtEnvioEstado->execute([$id_estado, $id]);
 
             // 2) Actualizar fecha_procesado SOLO para estados finales/de salida
             $estadosFinales = ['listo_recogida', 'preparado', 'en_reparto', 'entregado'];
@@ -324,7 +445,7 @@ class PedidosController {
                 $stmtEnvioFecha = $this->db->prepare($sqlEnvioFecha);
                 $stmtEnvioFecha->execute([$id]);
             }
-            $enviosActualizados = $stmtEnvio->rowCount(); // Puede ser 0 si no hay registro de envío
+            $enviosActualizados = $stmtEnvioEstado->rowCount(); // Can be 0 if there's no shipping record
             
             jsonResponse([
                 'success' => true, 
@@ -339,110 +460,30 @@ class PedidosController {
         }
     }
 
-    private function getProductosPedido($pedido_id) {
-        $sql = "
-            SELECT 
-                pp.*,
-                pr.nombre,                
-                GROUP_CONCAT(pe.ean SEPARATOR ',') as eans,
-                ct.id_categoria as categoria_id,
-                ct.nombre as categoria_nombre,
-                ct.descripcion as categoria_descripcion
-            FROM azu_pedido_productos pp
-            JOIN azu_productos pr ON pp.id_producto = pr.id_producto
-            LEFT JOIN azu_productos_ean pe ON pr.id_producto = pe.id_producto
-            LEFT JOIN azu_categorias ct ON pr.categoria = ct.id_categoria
-            WHERE pp.id_pedido = ?
-            GROUP BY pp.id_producto, pp.id_pedido
-        ";
     
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([$pedido_id]);
-        $productos = $stmt->fetchAll();
-        
-        // Convertir la cadena de EANs en un array para cada producto
-        foreach ($productos as &$producto) {
-            if (!empty($producto['eans'])) {
-                $producto['eans_array'] = explode(',', $producto['eans']);
-            } else {
-                $producto['eans_array'] = [];
-            }
-        }
-        
-        // Agrupar productos por categorías principales
-        return $this->agruparProductosPorCategoria($productos);
-    }
-    
-    private function getAncestroPrincipal($categoria_id) {
-        if (!$categoria_id) {
-            return 'OTROS';
-        }
-
-        $categorias_principales_ids = [
-            'CARNICERÍA' => 603,
-            'CHARCUTERÍA AL CORTE' => 1333,
-            'FRUTERÍA' => 557
-        ];
-
-        $current_categoria_id = $categoria_id;
-
-        // Límite de 10 iteraciones para evitar bucles infinitos en caso de una jerarquía de categorías mal configurada
-        for ($i = 0; $i < 10; $i++) {
-            // Comprobar si la categoría actual es una de las principales
-            foreach ($categorias_principales_ids as $nombre => $id) {
-                if ($current_categoria_id == $id) {
-                    return $nombre;
-                }
-            }
-
-            // Obtener la categoría padre desde la base de datos
-            // Se asume que la tabla 'azu_categorias' tiene una columna 'id_parent' que referencia a 'id_categoria'
-            $sql = "SELECT id_parent FROM azu_categorias WHERE id_categoria = ?";
-            $stmt = $this->db->prepare($sql);
-            $stmt->execute([$current_categoria_id]);
-            $parent = $stmt->fetch();
-
-            // Si no hay padre o el padre es 0, hemos llegado a la raíz de la jerarquía para esta rama
-            if (!$parent || $parent['id_parent'] == 0) {
-                break;
-            }
-
-            $current_categoria_id = $parent['id_parent'];
-        }
-
-        return 'OTROS';
-    }
-
-    private function agruparProductosPorCategoria($productos) {
-        $agrupados = [
-            'CARNICERÍA' => [],
-            'CHARCUTERÍA AL CORTE' => [],
-            'FRUTERÍA' => [],
-            'OTROS' => []
-        ];
-
-        foreach ($productos as $producto) {
-            $categoria_principal = $this->getAncestroPrincipal($producto['categoria_id']);
-            $agrupados[$categoria_principal][] = $producto;
-        }
-
-        return $agrupados;
-    }
 
     private function getResumenPedido($pedido_id) {
         $sql = "
             SELECT 
-                SUM(pp.cantidad * pp.precio_unitario) as subtotal,
-                COUNT(pp.id_producto) as total_productos,
-                SUM(pp.cantidad) as total_items
-            FROM azu_pedido_productos pp
+                SUM(CASE 
+                    WHEN servido IN ('cancelado', 'no_disponible') THEN 0 
+                    ELSE cantidad * precio_unidad
+                END) AS subtotal,
+                COUNT(CASE 
+                    WHEN servido NOT IN ('cancelado', 'no_disponible') THEN 1 
+                END) as total_productos,
+                SUM(CASE 
+                    WHEN servido NOT IN ('cancelado', 'no_disponible') THEN cantidad 
+                    ELSE 0 
+                END) as total_items
+            FROM azu_pedidos_productos pp
             WHERE pp.id_pedido = ?
         ";
-
+    
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$pedido_id]);
         $resumen = $stmt->fetch();
-
+    
         return [
             'subtotal' => (float)($resumen['subtotal'] ?? 0),
             'total_productos' => (int)($resumen['total_productos'] ?? 0),
@@ -468,5 +509,438 @@ class PedidosController {
         // Implementar eliminación de pedidos
         errorResponse('Funcionalidad en desarrollo', 501);
     }
+	
+	
+	private function addProductoPedido($idPedido) {
+		try {
+			$input = json_decode(file_get_contents('php://input'), true);
+
+			// Aceptar tanto id_producto como referencia para compatibilidad
+			$idProducto = isset($input['id_producto']) ? (int)$input['id_producto'] : null;
+			$referencia = isset($input['referencia']) ? $input['referencia'] : null;
+			$cantidad = isset($input['cantidad']) ? (float)$input['cantidad'] : 1.0;
+			$precioUnitario = isset($input['precio_unitario']) ? (float)$input['precio_unitario'] : null;
+			$accionCompra = 1; // Valor fijo según requerimiento
+
+			if ((!$idProducto && !$referencia) || $cantidad <= 0) {
+				errorResponse('Parámetros inválidos: (id_producto o referencia) y cantidad > 0 son requeridos', 400);
+			}
+
+			// Obtener información del producto
+			if ($referencia) {
+				// Buscar por referencia
+				$stmtProducto = $this->db->prepare("
+					SELECT id_producto, precio, texto_web as nombre, iva, referencia 
+					FROM azu_productos 
+					WHERE referencia = ?
+				");
+				$stmtProducto->execute([$referencia]);
+			} else {
+				// Buscar por id_producto (compatibilidad)
+				$stmtProducto = $this->db->prepare("
+					SELECT id_producto, precio, texto_web as nombre, iva, referencia 
+					FROM azu_productos 
+					WHERE id_producto = ?
+				");
+				$stmtProducto->execute([$idProducto]);
+			}
+
+			$producto = $stmtProducto->fetch();
+
+			if (!$producto) {
+				errorResponse('Producto no encontrado', 404);
+			}
+
+			$idProducto = $producto['id_producto'];
+			$referencia = $producto['referencia'];
+			$detalles = $producto['nombre']; // nombre del producto
+
+			// Si no se proporciona precio, usar el del catálogo
+			if ($precioUnitario === null) {
+				$precioUnitario = (float)($producto['precio'] ?? 0);
+			}
+
+			// Calcular subtotal (cantidad × precio unitario)
+			$subtotal = $cantidad * $precioUnitario;
+
+			// Calcular IVA del subtotal
+			$porcentajeIva = (float)($producto['iva'] ?? 0);
+			$iva = $subtotal * ($porcentajeIva / 100);
+
+			// Comprobar si ya existe línea del mismo producto en el pedido
+			$stmtLinea = $this->db->prepare("
+				SELECT cantidad, precio_unidad
+				FROM azu_pedidos_productos 
+				WHERE id_pedido = ? AND id_producto = ?
+				LIMIT 1
+			");
+			$stmtLinea->execute([$idPedido, $idProducto]);
+			$linea = $stmtLinea->fetch();
+
+			if ($linea) {
+				// Actualizar cantidad (sumar)
+				$stmtUpd = $this->db->prepare("
+					UPDATE azu_pedidos_productos
+					SET cantidad = cantidad + ?
+					WHERE id_pedido = ? AND id_producto = ?
+				");
+				$stmtUpd->execute([$cantidad, $idPedido, $idProducto]);
+				$accion = 'update';
+				$nuevaCantidad = (float)$linea['cantidad'] + $cantidad;
+			} else {
+				// Insertar nueva línea con los nuevos campos
+				$stmtIns = $this->db->prepare("
+					INSERT INTO azu_pedidos_productos (
+						id_pedido, id_producto, cantidad, precio_unidad,
+						detalles, iva, subtotal, accion_compra, referencia
+					)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				");
+				$stmtIns->execute([
+					$idPedido, $idProducto, $cantidad, $precioUnitario,
+					$detalles, $iva, $subtotal, $accionCompra, $referencia
+				]);
+				$accion = 'insert';
+				$nuevaCantidad = $cantidad;
+			}
+
+			// Recalcular totales del pedido
+			$stmtSum = $this->db->prepare("
+				SELECT SUM(cantidad * precio_unidad) AS subtotal
+				FROM azu_pedidos_productos
+				WHERE id_pedido = ?
+			");
+			$stmtSum->execute([$idPedido]);
+			$sumRow = $stmtSum->fetch();
+			$nuevoSubtotal = (float)($sumRow['subtotal'] ?? 0);
+			$nuevoTotal = $nuevoSubtotal; // IVA y otros conceptos no aplicados de momento
+
+			$stmtUpdPedido = $this->db->prepare("
+				UPDATE azu_pedidos SET subtotal = ?, total = ?
+				WHERE id_pedido = ?
+			");
+			$stmtUpdPedido->execute([$nuevoSubtotal, $nuevoTotal, $idPedido]);
+
+			// Devolver productos y resumen actualizados
+			$productosActualizados = $this->getProductosPedido($idPedido);
+			$resumenActualizado = $this->getResumenPedido($idPedido);
+
+			jsonResponse([
+				'success' => true,
+				'message' => 'Producto añadido al pedido correctamente',
+				'accion' => $accion,
+				'id_pedido' => (int)$idPedido,
+				'id_producto' => (int)$idProducto,
+				'referencia' => $referencia,
+				'detalles' => $detalles,
+				'nueva_cantidad' => $nuevaCantidad,
+				'subtotal_producto' => $subtotal,
+				'iva_producto' => $iva,
+				'subtotal_pedido' => $nuevoSubtotal,
+				'total_pedido' => $nuevoTotal,
+				'productos' => $productosActualizados,
+				'resumen' => $resumenActualizado,
+			]);
+
+		} catch (Exception $e) {
+			errorResponse('Error al añadir producto al pedido: ' . $e->getMessage(), 500);
+		}
+	}
+	
+	private function recalcularTotalesPedido($pedidoId) {
+		// Calcular totales basados en el campo 'servido'
+		$stmtSum = $this->db->prepare("
+			SELECT 
+				SUM(CASE 
+					WHEN servido IN ('cancelado', 'no_disponible') THEN 0 
+					ELSE cantidad * precio_unidad 
+				END) AS subtotal_activo,
+				SUM(CASE 
+					WHEN servido IN ('cancelado', 'no_disponible') THEN cantidad * precio_unidad 
+					ELSE 0 
+				END) AS importe_cancelado,
+				SUM(CASE 
+					WHEN servido = 'si' THEN cantidad * precio_unidad 
+					ELSE 0 
+				END) AS importe_servido,
+				COUNT(CASE WHEN servido = 'si' THEN 1 END) AS productos_servidos,
+				COUNT(CASE WHEN servido IN ('cancelado', 'no_disponible') THEN 1 END) AS productos_cancelados,
+				COUNT(*) AS total_productos
+			FROM azu_pedidos_productos 
+			WHERE id_pedido = ?
+		");
+		$stmtSum->execute([$pedidoId]);
+		$sumRow = $stmtSum->fetch();
+
+		$subtotalActivo = (float)($sumRow['subtotal_activo'] ?? 0);
+		$importeCancelado = (float)($sumRow['importe_cancelado'] ?? 0);
+		$importeServido = (float)($sumRow['importe_servido'] ?? 0);
+		$productosServidos = (int)($sumRow['productos_servidos'] ?? 0);
+		$productosCancelados = (int)($sumRow['productos_cancelados'] ?? 0);
+		$totalProductos = (int)($sumRow['total_productos'] ?? 0);
+
+		$nuevoTotal = $subtotalActivo; // IVA y otros conceptos no aplicados de momento
+
+		// Actualizar totales en la tabla de pedidos
+		$stmtUpdPedido = $this->db->prepare("
+			UPDATE azu_pedidos 
+			SET subtotal = ?, total = ?
+			WHERE id_pedido = ?
+		");
+		$stmtUpdPedido->execute([$subtotalActivo, $nuevoTotal, $pedidoId]);
+
+		return [
+			'subtotal' => $subtotalActivo,
+			'total' => $nuevoTotal,
+			'importe_cancelado' => $importeCancelado,
+			'importe_servido' => $importeServido,
+			'productos_servidos' => $productosServidos,
+			'productos_cancelados' => $productosCancelados,
+			'total_productos' => $totalProductos,
+			'progreso_servido' => $totalProductos > 0 ? ($productosServidos / $totalProductos) * 100 : 0
+		];
+	}
+	private function updateEstadoProducto($pedidoId, $productoId) {
+		try {
+			$input = json_decode(file_get_contents('php://input'), true);
+
+			if (!isset($input['estado'])) {
+				errorResponse('Estado es requerido');
+			}
+
+			$estado = $input['estado'];
+
+			// Mapear estados del frontend al campo 'servido'
+			$mapeoEstados = [
+				'pendiente' => '',
+				'despachado' => 'si',
+				'no_disponible' => 'no_disponible',
+				'cancelado' => 'cancelado',
+				'sustituido' => 'sustituido'
+			];
+
+			if (!isset($mapeoEstados[$estado])) {
+				errorResponse('Estado inválido. Estados permitidos: ' . implode(', ', array_keys($mapeoEstados)));
+			}
+
+			$valorServido = $mapeoEstados[$estado];
+
+			// Verificar que el producto existe en el pedido
+			$stmtCheck = $this->db->prepare("
+				SELECT pp.*
+				FROM azu_pedidos_productos pp				
+				WHERE pp.id_pedido = ? AND pp.id_producto = ?
+			");
+			
+			//echo "Pedido Id: ".$pedidoId. " Producto Id: ".$productoId;
+			//echo $stmtCheck;
+			$stmtCheck->execute([$pedidoId, $productoId]);
+			$producto = $stmtCheck->fetch();
+			
+
+			if (!$producto) {
+				errorResponse('Producto no encontrado en el pedido', 404);
+			}
+
+			// Actualizar campo 'servido' del producto
+			$sqlUpdate = "UPDATE azu_pedidos_productos SET servido = ? WHERE id_pedido = ? AND id_producto = ?";
+			$stmtUpdate = $this->db->prepare($sqlUpdate);
+			$stmtUpdate->execute([$valorServido, $pedidoId, $productoId]);
+
+			// Recalcular totales del pedido
+			$totalesActualizados = $this->recalcularTotalesPedido($pedidoId);
+			
+			// NUEVO: Actualizar automáticamente el estado del pedido
+            $this->actualizarEstadoPedidoAutomatico($pedidoId, $totalesActualizados);
+
+			// Devolver productos y resumen actualizados
+			$productosActualizados = $this->getProductosPedido($pedidoId);
+			$resumenActualizado = $this->getResumenPedido($pedidoId);
+
+			jsonResponse([
+				'success' => true,
+				'message' => 'Estado del producto actualizado correctamente',
+				'estado_anterior' => $estado,
+				'valor_servido' => $valorServido,
+				'totales' => $totalesActualizados,
+				'productos' => $productosActualizados,
+				'resumen' => $resumenActualizado,
+			]);
+
+		} catch (Exception $e) {
+			errorResponse('Error al actualizar estado del producto: ' . $e->getMessage(), 500);
+		}
+	}
+	
+	// NUEVO: Método para actualizar automáticamente el estado del pedido
+    private function actualizarEstadoPedidoAutomatico($pedidoId, $totales) {
+        $productosServidos = $totales['productos_servidos'];
+        $productosCancelados = $totales['productos_cancelados']; // Incluye 'cancelado' y 'no_disponible'
+        $totalProductos = $totales['total_productos'];
+        
+        // Calcular productos procesados (servidos + cancelados/no_disponible)
+        $productosProc = $productosServidos + $productosCancelados;
+        
+        // Obtener estado actual del pedido
+        $stmtEstado = $this->db->prepare("SELECT id_estado FROM azu_pedidos WHERE id_pedido = ?");
+        $stmtEstado->execute([$pedidoId]);
+        $estadoActual = $stmtEstado->fetchColumn();
+        
+        $nuevoEstado = null;
+        
+        // Lógica para determinar el nuevo estado
+        if ($productosProc == $totalProductos && $totalProductos > 0) {
+            // Todos los productos están procesados (servidos, cancelados o no disponibles)
+            $nuevoEstado = 2; // 'Servido'
+        } else if ($productosProc > 0) {
+            // Al menos un producto ha sido procesado
+            if ($estadoActual == 1) { // Si estaba 'En espera de preparación'
+                $nuevoEstado = 7; // 'Preparando'
+            }
+            // Si ya está en estado 7 (Preparando), mantenerlo hasta que todos estén procesados
+        }
+        
+        // Actualizar estado si es necesario
+        if ($nuevoEstado !== null && $nuevoEstado != $estadoActual) {
+            $stmtUpdate = $this->db->prepare("UPDATE azu_pedidos SET id_estado = ? WHERE id_pedido = ?");
+            $stmtUpdate->execute([$nuevoEstado, $pedidoId]);
+            
+            // También actualizar en azu_envios si existe
+            $stmtEnvio = $this->db->prepare("UPDATE azu_envios SET estado = ? WHERE id_pedido = ?");
+            $stmtEnvio->execute([$nuevoEstado, $pedidoId]);
+            
+            // Log para debugging
+            error_log("Estado pedido $pedidoId actualizado: $estadoActual -> $nuevoEstado (Servidos: $productosServidos, Cancelados: $productosCancelados, Total: $totalProductos)");
+        }
+    }
+	
+	
+	private function sustituirProducto($pedidoId, $productoId) {
+	    try {
+	        $input = json_decode(file_get_contents('php://input'), true);
+	        
+	        // Validar campos requeridos
+	        $required_fields = ['id_producto_sustituto', 'cantidad'];
+	        foreach ($required_fields as $field) {
+	            if (!isset($input[$field])) {
+	                errorResponse("Campo requerido: $field", 400);
+	            }
+	        }
+	
+	        $idProductoSustituto = $input['id_producto_sustituto'];
+	        $cantidad = $input['cantidad'];
+	        $observaciones = $input['observaciones'] ?? null;
+	
+	        // Iniciar transacción
+	        $this->db->beginTransaction();
+	
+	        try {
+	            // 1. Verificar que el registro existe en azu_pedido_productos
+	            $stmtCheck = $this->db->prepare("
+	                SELECT pp.*, pr.precio as precio_catalogo 
+	                FROM azu_pedidos_productos pp
+	                JOIN azu_productos pr ON pp.id_producto = pr.id_producto
+	                WHERE pp.id = ?
+	            ");
+	            $stmtCheck->execute([$productoId]);
+	            $productoOriginal = $stmtCheck->fetch();
+	
+	            if (!$productoOriginal) {
+	                throw new Exception('Producto original no encontrado en el pedido');
+	            }
+	
+	            // Verificar que el producto pertenece al pedido correcto
+	            if ($productoOriginal['id_pedido'] != $pedidoId) {
+	                throw new Exception('El producto no pertenece a este pedido');
+	            }
+	                
+	            // 2. Verificar que el producto sustituto existe
+	            $stmtSustituto = $this->db->prepare("
+	                SELECT id_producto, texto_web, precio, iva, activo, referencia 
+	                FROM azu_productos 
+	                WHERE id_producto = ?
+	            ");
+	            $stmtSustituto->execute([$idProductoSustituto]);
+	            $productoSustituto = $stmtSustituto->fetch();
+	                
+	            if (!$productoSustituto || $productoSustituto['activo'] != 1) {
+	                throw new Exception('Producto sustituto no encontrado o no activo');
+	            }
+	
+	            // 3. Actualizar el producto original con información del sustituto
+	            $precioSustituto = $productoSustituto['precio'];
+	            $subtotal = $cantidad * $precioSustituto;
+	            $porcentajeIva = (float)($productoSustituto['iva'] ?? 0);
+	            $iva = $subtotal * ($porcentajeIva / 100);
+	            
+	            // ACTUALIZAR el producto original en lugar de crear uno nuevo
+	            $stmtUpdate = $this->db->prepare("
+	                UPDATE azu_pedidos_productos 
+	                SET 
+	                    servido = 'sustituido',
+	                    cantidad = ?,
+	                    precio_unidad = ?,
+	                    iva = ?,
+	                    subtotal = ?
+	                WHERE id = ?
+	            ");
+	            $stmtUpdate->execute([$cantidad, $precioSustituto, $iva, $subtotal, $productoId]);
+	
+	            // 4. Registrar la sustitución en azu_pedidos_sustituciones
+	            $stmtEnvio = $this->db->prepare("SELECT id_envio FROM azu_envios WHERE id_pedido = ?");
+	            $stmtEnvio->execute([$pedidoId]);
+	            $envio = $stmtEnvio->fetch();
+	            $idEnvio = $envio ? $envio['id_envio'] : null;
+	
+	            if ($idEnvio) {
+	                $stmtSustitucion = $this->db->prepare("
+	                    INSERT INTO azu_pedidos_sustituciones 
+	                    (id_sustituido, id_sustituto, id_envio, cantidad, precio, iva, subtotal) 
+	                    VALUES (?, ?, ?, ?, ?, ?, ?)
+	                ");
+	                $stmtSustitucion->execute([
+	                    $productoOriginal['id_producto'],
+	                    $idProductoSustituto,
+	                    $idEnvio,
+	                    $cantidad,
+	                    $precioSustituto,
+	                    $porcentajeIva,
+	                    $subtotal
+	                ]);
+	            }
+	
+	            // 5. Recalcular totales del pedido
+	            $totalesActualizados = $this->recalcularTotalesPedido($pedidoId);
+	                
+	            // 6. Actualizar estado del pedido automáticamente
+	            $this->actualizarEstadoPedidoAutomatico($pedidoId, $totalesActualizados);
+	
+	            // Confirmar transacción
+	            $this->db->commit();
+	
+	            // Devolver productos y resumen actualizados
+	            $productosActualizados = $this->getProductosPedido($pedidoId);
+	            $resumenActualizado = $this->getResumenPedido($pedidoId);
+	
+	            jsonResponse([
+	                'success' => true,
+	                'message' => 'Producto sustituido exitosamente',
+	                'producto_original' => $productoOriginal['id_producto'],
+	                'producto_sustituto' => $idProductoSustituto,
+	                'cantidad' => $cantidad,
+	                'totales' => $totalesActualizados,
+	                'productos' => $productosActualizados,
+	                'resumen' => $resumenActualizado,
+	            ]);
+	
+	        } catch (Exception $e) {
+	            $this->db->rollback();
+	            throw $e;
+	        }
+	
+	    } catch (Exception $e) {
+	        errorResponse('Error al sustituir producto: ' . $e->getMessage(), 500);
+	    }
+	}
 }
 ?>

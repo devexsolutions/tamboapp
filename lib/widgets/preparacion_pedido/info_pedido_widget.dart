@@ -11,8 +11,41 @@ class InfoPedidoWidget extends StatelessWidget {
     required this.pedido,
   });
 
+  // Método para calcular descuentos por productos no disponibles
+  double _calcularDescuentoNoDisponibles() {
+    return pedido.productos
+        .where((p) => p.estadoPreparacion == 'no_disponible')
+        .fold(0.0, (sum, producto) => sum + producto.subtotal);
+  }
+
+  // Método para calcular diferencias por sustituciones
+  double _calcularDiferenciaSustituciones() {
+    double diferencia = 0.0;
+    for (final producto in pedido.productos) {
+      if (producto.estadoPreparacion == 'sustituido' &&
+          producto.productoSustitutoId != null) {
+        // Buscar el producto sustituto en la lista de productos
+        final sustituto = pedido.productos.firstWhere(
+          (p) => p.idProducto.toString() == producto.productoSustitutoId,
+          orElse: () => producto, // Si no se encuentra, usar el original
+        );
+
+        // Calcular diferencia de precio (sustituto - original)
+        final diferenciaProducto =
+            (sustituto.precioUnidad * producto.cantidad) - producto.subtotal;
+        diferencia += diferenciaProducto;
+      }
+    }
+    return diferencia;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final descuentoNoDisponibles = _calcularDescuentoNoDisponibles();
+    final diferenciaSustituciones = _calcularDiferenciaSustituciones();
+    final totalDescuentos = descuentoNoDisponibles +
+        (diferenciaSustituciones < 0 ? diferenciaSustituciones.abs() : 0);
+
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
@@ -75,6 +108,134 @@ class InfoPedidoWidget extends StatelessWidget {
                 : 'Entrega: Sin fecha programada',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+
+          // Nueva sección: Información del pedido
+          const SizedBox(height: 12),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          // Total del pedido
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.receipt_outlined,
+                      size: 16, color: Colors.green),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Total del pedido:',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                ],
+              ),
+              Text(
+                '€${pedido.resumen.total.toStringAsFixed(2)}',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green[700],
+                    ),
+              ),
+            ],
+          ),
+
+          // Descuentos por productos no disponibles
+          if (descuentoNoDisponibles > 0) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.remove_circle_outline,
+                        size: 16, color: Colors.red),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Descuento (no disponibles):',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+                Text(
+                  '-€${descuentoNoDisponibles.toStringAsFixed(2)}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.red[700],
+                        fontWeight: FontWeight.w500,
+                      ),
+                ),
+              ],
+            ),
+          ],
+
+          // Diferencias por sustituciones
+          if (diferenciaSustituciones != 0) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      diferenciaSustituciones > 0
+                          ? Icons.add_circle_outline
+                          : Icons.remove_circle_outline,
+                      size: 16,
+                      color: diferenciaSustituciones > 0
+                          ? Colors.orange
+                          : Colors.blue,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Diferencia (sustituciones):',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+                Text(
+                  '${diferenciaSustituciones > 0 ? '+' : ''}€${diferenciaSustituciones.toStringAsFixed(2)}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: diferenciaSustituciones > 0
+                            ? Colors.orange[700]
+                            : Colors.blue[700],
+                        fontWeight: FontWeight.w500,
+                      ),
+                ),
+              ],
+            ),
+          ],
+
+          // Total de descuentos (si hay)
+          if (totalDescuentos > 0) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.red[50],
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.red[200]!),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Total descuentos:',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                  Text(
+                    '-€${totalDescuentos.toStringAsFixed(2)}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.red[700],
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

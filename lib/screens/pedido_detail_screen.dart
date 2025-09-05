@@ -60,12 +60,16 @@ class PedidoDetailScreen extends StatelessWidget {
               appBar: AppBar(
                 title: Text('Pedido ${pedido.id}'),
                 actions: [
+                  IconButton(
+                    tooltip: 'Añadir producto',
+                    icon: const Icon(Icons.add_shopping_cart),
+                    onPressed: () => _mostrarDialogoAgregarProducto(context, pedido.id),
+                  ),
                   PopupMenuButton<String>(
                     onSelected: (value) {
                       switch (value) {
                         case 'cambiar_estado':
-                          _mostrarDialogoCambiarEstado(
-                              context, pedido, provider);
+                          _mostrarDialogoCambiarEstado(context, pedido, provider);
                           break;
                         case 'contactar_cliente':
                           _contactarCliente(context, pedido);
@@ -904,5 +908,79 @@ class PedidoDetailScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Future<void> _mostrarDialogoAgregarProducto(
+    BuildContext context, int pedidoId) async {
+  final idController = TextEditingController();
+  final cantidadController = TextEditingController(text: '1');
+  
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      return AlertDialog(
+        title: const Text('Añadir producto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: idController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'ID de producto',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: cantidadController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Cantidad',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Añadir'),
+          ),
+        ],
+      );
+    },
+  );
+  
+  if (result == true) {
+    final idProducto = int.tryParse(idController.text.trim());
+    final cantidad = double.tryParse(cantidadController.text.trim());
+    if (idProducto == null || cantidad == null || cantidad <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Datos inválidos')),
+      );
+      return;
+    }
+  
+    final provider = context.read<ApiPedidosProvider>();
+    final pedidoActualizado = await provider.agregarProductoAPedido(
+      pedidoId: pedidoId,
+      idProducto: idProducto,
+      cantidad: cantidad,
+    );
+  
+    if (pedidoActualizado != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Producto añadido correctamente')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo añadir el producto')),
+      );
+    }
   }
 }

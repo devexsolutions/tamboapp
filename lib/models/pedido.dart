@@ -2,6 +2,14 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'pedido.g.dart';
 
+// Helper function para convertir int a String
+String? _intToString(dynamic value) {
+  if (value == null) return null;
+  if (value is String) return value;
+  if (value is int) return value.toString();
+  return value.toString();
+}
+
 @JsonSerializable()
 class Pedido {
   final int id;
@@ -15,13 +23,13 @@ class Pedido {
   final String? observaciones;
   final String? franja;
   final List<Producto> productos;
-  
+
   // Nuevo campo para productos agrupados por categorías
   @JsonKey(includeIfNull: false)
   final Map<String, List<Producto>>? productosAgrupados;
-  
+
   final ResumenPedido resumen;
-  
+
   // Campos adicionales para compatibilidad
   @JsonKey(includeIfNull: false)
   final DateTime? fechaPedido;
@@ -72,7 +80,7 @@ class Pedido {
     }
     return productos;
   }
-  
+
   // Método para obtener todas las categorías disponibles
   List<String> get categoriasDisponibles {
     if (productosAgrupados != null) {
@@ -80,7 +88,7 @@ class Pedido {
     }
     return ['TODOS'];
   }
-  
+
   // Método para verificar si tiene productos agrupados
   bool get tieneProductosAgrupados => productosAgrupados != null;
 
@@ -153,7 +161,8 @@ class Cliente {
     this.tienda,
   });
 
-  factory Cliente.fromJson(Map<String, dynamic> json) => _$ClienteFromJson(json);
+  factory Cliente.fromJson(Map<String, dynamic> json) =>
+      _$ClienteFromJson(json);
   Map<String, dynamic> toJson() => _$ClienteToJson(this);
 }
 
@@ -175,7 +184,8 @@ class DireccionEntrega {
     this.instrucciones,
   });
 
-  factory DireccionEntrega.fromJson(Map<String, dynamic> json) => _$DireccionEntregaFromJson(json);
+  factory DireccionEntrega.fromJson(Map<String, dynamic> json) =>
+      _$DireccionEntregaFromJson(json);
   Map<String, dynamic> toJson() => _$DireccionEntregaToJson(this);
 
   String get direccionCompleta {
@@ -214,13 +224,13 @@ class Producto {
   final String referencia;
   final String textoWeb;
   final int idTambo;
-  
+
   // Nuevos campos del JSON
   final String? ean;
   final int? categoriaTamboId;
   final String? categoriaNombre;
   final String? categoriaDescripcion;
-  
+
   // Campos adicionales para compatibilidad
   final String? nombre;
   final String? sku;
@@ -236,8 +246,11 @@ class Producto {
   // Campos para el proceso de preparación
   final String? estadoPreparacion;
   final String? codigoBarras;
+  @JsonKey(name: 'producto_sustituto_id', fromJson: _intToString)
   final String? productoSustitutoId;
+  @JsonKey(name: 'producto_sustituto_nombre')
   final String? productoSustitutoNombre;
+  @JsonKey(name: 'producto_sustituto_sku')
   final String? productoSustitutoSku;
   final String? observacionesPreparacion;
   final DateTime? fechaEscaneo;
@@ -280,7 +293,8 @@ class Producto {
     this.fechaEscaneo,
   });
 
-  factory Producto.fromJson(Map<String, dynamic> json) => _$ProductoFromJson(json);
+  factory Producto.fromJson(Map<String, dynamic> json) =>
+      _$ProductoFromJson(json);
   Map<String, dynamic> toJson() => _$ProductoToJson(this);
 
   String get cantidadTexto {
@@ -350,9 +364,11 @@ class Producto {
       estadoPreparacion: estadoPreparacion ?? this.estadoPreparacion,
       codigoBarras: codigoBarras ?? this.codigoBarras,
       productoSustitutoId: productoSustitutoId ?? this.productoSustitutoId,
-      productoSustitutoNombre: productoSustitutoNombre ?? this.productoSustitutoNombre,
+      productoSustitutoNombre:
+          productoSustitutoNombre ?? this.productoSustitutoNombre,
       productoSustitutoSku: productoSustitutoSku ?? this.productoSustitutoSku,
-      observacionesPreparacion: observacionesPreparacion ?? this.observacionesPreparacion,
+      observacionesPreparacion:
+          observacionesPreparacion ?? this.observacionesPreparacion,
       fechaEscaneo: fechaEscaneo ?? this.fechaEscaneo,
     );
   }
@@ -373,7 +389,7 @@ class ResumenPedido {
   final double impuestos;
   final double gastosEnvio;
   final double total;
-  
+
   // Campos adicionales para compatibilidad
   final double? subtotalProductos;
   final double? iva;
@@ -398,7 +414,8 @@ class ResumenPedido {
     this.moneda,
   });
 
-  factory ResumenPedido.fromJson(Map<String, dynamic> json) => _$ResumenPedidoFromJson(json);
+  factory ResumenPedido.fromJson(Map<String, dynamic> json) =>
+      _$ResumenPedidoFromJson(json);
   Map<String, dynamic> toJson() => _$ResumenPedidoToJson(this);
 
   double get gastoEnvioTotal {
@@ -416,7 +433,8 @@ class PedidosResponse {
     required this.metadatos,
   });
 
-  factory PedidosResponse.fromJson(Map<String, dynamic> json) => _$PedidosResponseFromJson(json);
+  factory PedidosResponse.fromJson(Map<String, dynamic> json) =>
+      _$PedidosResponseFromJson(json);
   Map<String, dynamic> toJson() => _$PedidosResponseToJson(this);
 }
 
@@ -436,7 +454,8 @@ class Metadatos {
     required this.categorias,
   });
 
-  factory Metadatos.fromJson(Map<String, dynamic> json) => _$MetadatosFromJson(json);
+  factory Metadatos.fromJson(Map<String, dynamic> json) =>
+      _$MetadatosFromJson(json);
   Map<String, dynamic> toJson() => _$MetadatosToJson(this);
 }
 
@@ -452,6 +471,7 @@ class FiltrosAplicados {
     required this.tiposEntrega,
   });
 
-  factory FiltrosAplicados.fromJson(Map<String, dynamic> json) => _$FiltrosAplicadosFromJson(json);
+  factory FiltrosAplicados.fromJson(Map<String, dynamic> json) =>
+      _$FiltrosAplicadosFromJson(json);
   Map<String, dynamic> toJson() => _$FiltrosAplicadosToJson(this);
 }

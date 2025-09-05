@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart'; // Agregar este import
+import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite;
 import 'package:path/path.dart';
+// Import para web
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import '../models/preparacion_estado.dart';
 import '../models/pedido.dart';
+
+// Import condicional para Platform (solo para plataformas no-web)
+import 'dart:io' if (dart.library.html) 'dart:html' as platform;
 
 class PreparacionPersistenceService {
   static final PreparacionPersistenceService _instance =
@@ -17,6 +22,10 @@ class PreparacionPersistenceService {
   final Completer<Database> _dbCompleter = Completer<Database>();
 
   Future<Database> get database async {
+    if (kIsWeb) {
+      throw UnsupportedError('Base de datos local no soportada en web');
+    }
+    
     if (_database != null) return _database!;
     if (_dbCompleter.isCompleted) return _dbCompleter.future;
 
@@ -26,32 +35,29 @@ class PreparacionPersistenceService {
   }
 
   Future<Database> _initDatabase() async {
-    // Inicializar FFI para plataformas de escritorio y web
-    if (kIsWeb || Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    // Inicializar según la plataforma
+    if (kIsWeb) {
+      // Para web, usar sqflite_common_ffi_web
+      databaseFactory = databaseFactoryFfiWeb;
+    } else if (defaultTargetPlatform == TargetPlatform.windows ||
+               defaultTargetPlatform == TargetPlatform.linux ||
+               defaultTargetPlatform == TargetPlatform.macOS) {
+      // Para escritorio, usar sqflite_common_ffi
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
+    // Para Android/iOS, usar la implementación por defecto (no cambiar databaseFactory)
 
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, 'preparacion_tambo.db');
 
-    // Usar la implementación correcta según la plataforma
-    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-      return await sqflite.openDatabase(
-        path,
-        version: 1,
-        onCreate: _createTables,
-        onUpgrade: _onUpgrade,
-      );
-    } else {
-      // Para web y plataformas de escritorio
-      return await openDatabase(
-        path,
-        version: 1,
-        onCreate: _createTables,
-        onUpgrade: _onUpgrade,
-      );
-    }
+    // Usar openDatabase directamente (funciona para todas las plataformas)
+    return await openDatabase(
+      path,
+      version: 1,
+      onCreate: _createTables,
+      onUpgrade: _onUpgrade,
+    );
   }
 
   Future<void> _createTables(Database db, int version) async {
@@ -102,6 +108,10 @@ class PreparacionPersistenceService {
 
   // Guardar estado de un producto
   Future<int> guardarEstadoProducto(PreparacionEstado estado) async {
+    if (kIsWeb) {
+      // En web, solo mantener en memoria
+      return 0;
+    }
     final db = await database;
 
     final map = {
@@ -126,6 +136,9 @@ class PreparacionPersistenceService {
   // Recuperar estados de preparación de un pedido
   Future<List<PreparacionEstado>> obtenerEstadosPreparacion(
       int pedidoId) async {
+    if (kIsWeb) {
+      return [];
+    }
     final db = await database;
 
     final List<Map<String, dynamic>> maps = await db.query(

@@ -65,11 +65,11 @@ class PreparacionUtils {
   
     if (pendientes.isEmpty) return null;
   
-    // Si hay categoría actual, priorizar productos de la misma categoría padre
+    // Si hay categoría actual, priorizar productos de la misma categoría
     if (categoriaActual != null) {
       final pendientesMismaCategoria = pendientes.where((p) {
-        final categoriaPadre = _mapearACategoriaPadre(p.categoriaNombre ?? '');
-        return categoriaPadre == categoriaActual;
+        // Usar directamente la categoría del producto ya que viene de las 4 principales
+        return p.categoria == categoriaActual;
       }).toList();
   
       if (pendientesMismaCategoria.isNotEmpty) {
@@ -110,47 +110,19 @@ class PreparacionUtils {
         .toList(); // Máximo 3 sugerencias
   }
 
-  /// Valida si un código de barras coincide con un producto
   /// Obtiene productos por categoría padre
   static List<Producto> obtenerProductosPorCategoria(
       List<Producto> productos, String categoriaPadre) {
     return productos.where((producto) {
-      final categoriaProducto = _mapearACategoriaPadre(producto.categoriaNombre ?? '');
-      return categoriaProducto == categoriaPadre;
+      // Usar directamente la categoría del producto ya que viene de las 4 principales
+      return producto.categoria == categoriaPadre;
     }).toList();
   }
 
-  /// Mapea categorías específicas a las 4 categorías padre
-  static String _mapearACategoriaPadre(String categoriaEspecifica) {
-    final categoria = categoriaEspecifica.toLowerCase();
-    
-    // Mapeo basado en las categorías que aparecen en los productos
-    if (categoria.contains('carne') || 
-        categoria.contains('pollo') || 
-        categoria.contains('pescado') ||
-        categoria.contains('carnicería')) {
-      return 'CARNICERÍA';
-    }
-    
-    if (categoria.contains('charcutería') || 
-        categoria.contains('charcuteria') ||
-        categoria.contains('embutido') ||
-        categoria.contains('jamón') ||
-        categoria.contains('jamon')) {
-      return 'CHARCUTERÍA AL CORTE';
-    }
-    
-    if (categoria.contains('fruta') || 
-        categoria.contains('verdura') ||
-        categoria.contains('frutería') ||
-        categoria.contains('fruteria')) {
-      return 'FRUTERÍA';
-    }
-    
-    // Todo lo demás va a OTROS
-    return 'OTROS';
-  }
+  // La función _mapearACategoriaPadre ya no es necesaria porque trabajamos directamente
+  // con las 4 categorías principales del JSON (CARNICERÍA, CHARCUTERÍA AL CORTE, FRUTERÍA, OTROS)
 
+  /// Valida si un código de barras coincide con un producto
   static bool validarCodigoBarras(String codigo, Producto producto) {
     // Priorizar el nuevo campo 'ean'
     if (producto.ean != null && producto.ean!.isNotEmpty) {

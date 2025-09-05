@@ -22,7 +22,7 @@ class CategoriasButtonsWidget extends StatelessWidget {
     if (pedido.tieneProductosAgrupados) {
       productosPorCategoria = pedido.productosAgrupados!;
     } else {
-      // Fallback: agrupar por las 4 categorías padre
+      // Fallback: agrupar por las 4 categorías padre usando la categoría ya asignada
       productosPorCategoria = {
         'CARNICERÍA': [],
         'CHARCUTERÍA AL CORTE': [],
@@ -31,8 +31,13 @@ class CategoriasButtonsWidget extends StatelessWidget {
       };
       
       for (final producto in pedido.productos) {
-        final categoriaPadre = _mapearACategoriaPadre(producto.categoriaNombre ?? '');
-        productosPorCategoria[categoriaPadre]!.add(producto);
+        // Usar producto.categoria en lugar de producto.categoriaNombre
+        final categoriaPadre = producto.categoria ?? 'OTROS';
+        if (productosPorCategoria.containsKey(categoriaPadre)) {
+          productosPorCategoria[categoriaPadre]!.add(producto);
+        } else {
+          productosPorCategoria['OTROS']!.add(producto);
+        }
       }
       
       // Eliminar categorías vacías

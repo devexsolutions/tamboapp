@@ -340,8 +340,8 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     // 2. El pedido NO está ya en estado 'listo_recogida'
     // 3. El pedido NO tiene estado '2' (servido)
     // 4. El pedido NO tiene estado 'preparado' (agregado)
-    if (productosProcesados == totalProductos && 
-        pedido.estado != 'listo_recogida' && 
+    if (productosProcesados == totalProductos &&
+        pedido.estado != 'listo_recogida' &&
         pedido.estado != '2' &&
         pedido.estado != 'preparado') {
       return FloatingActionButton.extended(
@@ -447,6 +447,12 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
               // Usar GoRouter para navegar al home
               context.go('/');
             },
+          ),
+          // Nuevo: Añadir producto al pedido
+          IconButton(
+            icon: const Icon(Icons.add_shopping_cart),
+            tooltip: 'Añadir producto',
+            onPressed: () => _mostrarDialogoAgregarProducto(context, pedido.id),
           ),
           IconButton(
             icon: Icon(_modoOptimizado ? Icons.speed : Icons.view_list),
@@ -564,6 +570,328 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       ),
       floatingActionButton:
           _buildFloatingActionButton(context, provider, pedido),
+    );
+  }
+
+  Future<void> _mostrarDialogoAgregarProducto(
+      BuildContext context, int pedidoId) async {
+    final provider = context.read<ApiPedidosProvider>();
+
+    final TextEditingController searchController = TextEditingController();
+    final TextEditingController productoIdController = TextEditingController();
+    final TextEditingController cantidadController =
+        TextEditingController(text: '1');
+
+    List<Map<String, dynamic>> resultados = [];
+    bool buscando = false;
+    String? error;
+    int? seleccionadoId;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return StatefulBuilder(builder: (ctx, setState) {
+          Future<void> doBuscar() async {
+            final q = searchController.text.trim();
+            if (q.isEmpty) return;
+
+            setState(() {
+              buscando = true;
+              error = null;
+            });
+            try {
+              final res = await provider.buscarProductos(q);
+              setState(() {
+                resultados = res;
+              });
+            } catch (e) {
+              setState(() {
+                error = 'Error buscando productos: $e';
+                resultados = [];
+              });
+            } finally {
+              setState(() {
+                buscando = false;
+              });
+            }
+          }
+
+          return Dialog(
+            insetPadding:
+                EdgeInsets.zero, // Sin padding para ocupar toda la pantalla
+            child: Container(
+              width: MediaQuery.of(ctx).size.width,
+              height: MediaQuery.of(ctx).size.height,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+              ),
+              child: Column(
+                children: [
+                  // Header del modal con botón cerrar
+                  Container(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.of(ctx).padding.top + 8,
+                      left: 16,
+                      right: 16,
+                      bottom: 16,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        bottom: BorderSide(color: Colors.grey, width: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(Icons.close),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Añadir producto',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Contenido scrolleable
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: searchController,
+                            textInputAction: TextInputAction.search,
+                            decoration: InputDecoration(
+                              labelText: 'Buscar por nombre o EAN',
+                              hintText: 'Ej: leche 1L o 841026190...',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.clear),
+                                tooltip: 'Limpiar',
+                                onPressed: () {
+                                  setState(() {
+                                    searchController.clear();
+                                    resultados = [];
+                                    error = null;
+                                  });
+                                },
+                              ),
+                              border: const OutlineInputBorder(),
+                            ),
+                            onSubmitted: (_) => doBuscar(),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: buscando ? null : doBuscar,
+                                icon: const Icon(Icons.search),
+                                label: const Text('Buscar'),
+                              ),
+                              const SizedBox(width: 12),
+                              if (buscando)
+                                const Expanded(
+                                    child: LinearProgressIndicator()),
+                            ],
+                          ),
+                          if (error != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              error!,
+                              style: const TextStyle(color: Colors.red),
+                            ),
+                          ],
+                          if (resultados.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Resultados',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              height:
+                                  300, // Altura fija para la lista de resultados
+                              child: ListView.builder(
+                                itemCount: resultados.length,
+                                itemBuilder: (c, i) {
+                                  final p = resultados[i];
+                                  // Usar el mismo campo para ambas operaciones
+                                  final pidRaw = p['id_producto']; // Cambiar de p['id'] a p['id_producto']
+                                  final pid = pidRaw is int
+                                      ? pidRaw
+                                      : int.tryParse('$pidRaw');
+                                  final seleccionado = seleccionadoId != null &&
+                                      pid != null &&
+                                      seleccionadoId == pid;
+                                  
+                                  return Container(
+                                    margin: EdgeInsets.only(
+                                      bottom: 8,
+                                      left: seleccionado ? 8 : 0,
+                                      right: seleccionado ? 8 : 0,
+                                    ),
+                                    decoration: seleccionado
+                                        ? BoxDecoration(
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: Theme.of(context).primaryColor,
+                                              width: 2,
+                                            ),
+                                            color: Theme.of(context).primaryColor.withOpacity(0.1),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Theme.of(context).primaryColor.withOpacity(0.3),
+                                                blurRadius: 8,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          )
+                                        : BoxDecoration(
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: Colors.grey.withOpacity(0.3),
+                                              width: 1,
+                                            ),
+                                          ),
+                                    child: ListTile(
+                                      dense: true,
+                                      title: Text(
+                                        '${p['texto_web'] ?? ''}',
+                                        style: TextStyle(
+                                          fontWeight: seleccionado ? FontWeight.bold : FontWeight.normal,
+                                          color: seleccionado ? Theme.of(context).primaryColor : null,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        'Código: ${p['codigo_barras'] ?? p['referencia'] ?? '-'} • ID: ${p['id_producto']}',
+                                        style: TextStyle(
+                                          color: seleccionado 
+                                              ? Theme.of(context).primaryColor.withOpacity(0.8)
+                                              : Colors.grey[600],
+                                        ),
+                                      ),
+                                      trailing: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: seleccionado 
+                                              ? Theme.of(context).primaryColor
+                                              : Colors.grey.withOpacity(0.2),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          '€${p['precio'] ?? '0.00'}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: seleccionado ? Colors.white : Colors.black87,
+                                          ),
+                                        ),
+                                      ),
+                                      onTap: () {
+                                        setState(() {
+                                          final pidRaw = p['id_producto'];
+                                          final pid = pidRaw is int
+                                              ? pidRaw
+                                              : int.tryParse('$pidRaw');
+                                          seleccionadoId = pid;
+                                          productoIdController.text = '$pid';
+                                        });
+                                      },
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: cantidadController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Cantidad',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Botones en la parte inferior
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        top: BorderSide(color: Colors.grey, width: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          child: const Text('Cancelar'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          icon: const Icon(Icons.add),
+                          label: const Text('Añadir'),
+                          onPressed: () async {
+                            final id =
+                                int.tryParse(productoIdController.text.trim());
+                            final qty =
+                                double.tryParse(cantidadController.text.trim());
+
+                            if (id == null || qty == null || qty <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text(
+                                        'Introduce un ID y una cantidad válidos')),
+                              );
+                              return;
+                            }
+
+                            try {
+                              await provider.agregarProductoAPedido(
+                                pedidoId: pedidoId,
+                                idProducto: id,
+                                cantidad: qty,
+                              );
+
+                              Navigator.of(ctx).pop();
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content:
+                                        Text('Producto añadido al pedido')),
+                              );
+                            } catch (e) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Error al añadir: $e')),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        });
+      },
     );
   }
 }

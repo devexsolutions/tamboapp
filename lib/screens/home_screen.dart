@@ -149,8 +149,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     final pedidosPendientes = provider.pedidos.where((pedido) {
       // CORREGIDO: Verificar múltiples posibles estados pendientes
-      final esPendiente = pedido.estado == '1' ||
-          pedido.estado == 'pendiente';
+      final esPendiente = pedido.estado == '1' || pedido.estado == 'pendiente';
 
       if (esPendiente) {
         print(
@@ -280,67 +279,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     required Function(String) onSearch,
     required ApiPedidosProvider provider,
   }) {
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          Container(
-            constraints: const BoxConstraints(maxWidth: 800),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Buscar por ID, cliente, email o teléfono...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              _searchController.clear();
-                              onSearch('');
-                            },
-                          )
-                        : null,
-                  ),
-                  onChanged: onSearch,
-                ),
-                const SizedBox(height: 12),
-                const FiltrosWidget(),
-              ],
-            ),
-          ),
-          Container(
-            constraints: BoxConstraints(
-              minHeight: MediaQuery.of(context).size.height - 400,
-            ),
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildPedidosList(pedidosPendientes),
-                _buildPedidosList(pedidosPreparando),
-                _buildPedidosList(pedidosPreparados),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMobileLayout({
-    required List<Pedido> pedidosPendientes,
-    required List<Pedido> pedidosPreparando,
-    required List<Pedido> pedidosPreparados,
-    required Function(String) onSearch,
-    required ApiPedidosProvider provider,
-  }) {
     return Column(
       children: [
-        Padding(
+        Container(
+          constraints: const BoxConstraints(maxWidth: 800),
           padding: const EdgeInsets.all(16),
-          child: Column(
+          child: const Column(
             children: [
+              // COMENTADO: Caja de búsqueda oculta
+              /*
               TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
@@ -359,6 +306,59 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 onChanged: onSearch,
               ),
               const SizedBox(height: 12),
+              */
+              FiltrosWidget(),
+            ],
+          ),
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildPedidosList(pedidosPendientes),
+              _buildPedidosList(pedidosPreparando),
+              _buildPedidosList(pedidosPreparados),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMobileLayout({
+    required List<Pedido> pedidosPendientes,
+    required List<Pedido> pedidosPreparando,
+    required List<Pedido> pedidosPreparados,
+    required Function(String) onSearch,
+    required ApiPedidosProvider provider,
+  }) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              // COMENTADO: Caja de búsqueda oculta
+              /*
+              TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Buscar por ID, cliente, email o teléfono...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                            onSearch('');
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: onSearch,
+              ),
+              const SizedBox(height: 12),
+              */
               const FiltrosWidget(),
             ],
           ),

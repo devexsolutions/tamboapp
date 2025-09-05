@@ -39,14 +39,22 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
   @override
   void initState() {
     super.initState();
-    // Cargar estado guardado si existe
-    if (widget.estadoGuardado != null) {
+    // Priorizar el estado del backend si no es 'pendiente'
+    final estadoBackend = widget.producto.estadoPreparacion ?? 'pendiente';
+
+    if (estadoBackend != 'pendiente') {
+      // Si el backend tiene un estado específico (sustituido, no_disponible, etc.), usarlo
+      _estadoActual = estadoBackend;
+      _importeAfectado = 0.0; // Reset importe afectado
+      _comentario = null;
+    } else if (widget.estadoGuardado != null) {
+      // Solo usar estado guardado si el backend está en 'pendiente'
       _estadoActual = widget.estadoGuardado!.estado;
       _importeAfectado = widget.estadoGuardado!.importeAfectado;
       _comentario = widget.estadoGuardado!.comentario;
     } else {
-      // Usar el estado actual del producto si no hay estado guardado
-      _estadoActual = widget.producto.estadoPreparacion ?? 'pendiente';
+      // Estado por defecto
+      _estadoActual = 'pendiente';
     }
   }
 
@@ -78,7 +86,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
     });
 
     widget.onEstadoChanged?.call(
-      widget.producto.id.toString(),
+      widget.producto.idProducto.toString(), // Cambiado de id a idProducto
       nuevoEstado,
       importeAfectado: _importeAfectado,
       comentario: _comentario,
@@ -257,119 +265,195 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
             ],
 
             // Información de sustitución
-            if (_estadoActual == 'sustituido') ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.blue[50],
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.blue[200]!),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.swap_horiz,
-                            color: Colors.blue[700], size: 18),
-                        const SizedBox(width: 8),
-                        Text(
-                          'PRODUCTO SUSTITUIDO',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.blue[700],
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.blue[700],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            'FINAL',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
+            if (widget.producto.estadoPreparacion == 'sustituido') ...[
+              Builder(
+                builder: (context) {
+                  // Agregar logs de depuración
+                  print('DEBUG: Producto sustituido detectado');
+                  print(
+                      'DEBUG: productoSustitutoId: ${widget.producto.productoSustitutoId}');
+                  print(
+                      'DEBUG: productoSustitutoNombre: ${widget.producto.productoSustitutoNombre}');
+                  print(
+                      'DEBUG: productoSustitutoSku: ${widget.producto.productoSustitutoSku}');
+
+                  return Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.blue[50],
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.blue[200]!),
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Colors.blue[300]!),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(Icons.arrow_forward,
-                                  color: Colors.blue[600], size: 16),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Sustituido por:',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.blue[800],
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          if (widget.producto.productoSustitutoNombre !=
-                              null) ...[
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.swap_horiz,
+                                color: Colors.blue[700], size: 18),
+                            const SizedBox(width: 8),
                             Text(
-                              widget.producto.productoSustitutoNombre!,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.blue[800],
-                                  ),
-                            ),
-                          ],
-                          if (widget.producto.productoSustitutoSku != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              'SKU: ${widget.producto.productoSustitutoSku}',
+                              'PRODUCTO SUSTITUIDO',
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
                                   ?.copyWith(
-                                    color: Colors.blue[600],
-                                    fontFamily: 'monospace',
+                                    color: Colors.blue[700],
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
                                   ),
                             ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (widget.producto.observacionesPreparacion != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Observaciones: ${widget.producto.observacionesPreparacion}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.blue[600],
-                              fontStyle: FontStyle.italic,
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.blue[700],
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'FINAL',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
-                      ),
-                    ],
-                  ],
-                ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.blue[300]!),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.arrow_forward,
+                                      color: Colors.blue[600], size: 16),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Sustituido por:',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.blue[800],
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              // Debug: Agregar logs para verificar los valores
+                              Builder(
+                                builder: (context) {
+                                  print('=== DEBUG PRODUCTO SUSTITUTO ===');
+                                  print(
+                                      'ID Producto: ${widget.producto.idProducto}');
+                                  print(
+                                      'Estado: ${widget.producto.estadoPreparacion}');
+                                  print(
+                                      'Sustituto ID: ${widget.producto.productoSustitutoId}');
+                                  print(
+                                      'Sustituto Nombre: "${widget.producto.productoSustitutoNombre}"');
+                                  print(
+                                      'Sustituto SKU: "${widget.producto.productoSustitutoSku}"');
+                                  print(
+                                      'Nombre es null: ${widget.producto.productoSustitutoNombre == null}');
+                                  print(
+                                      'Nombre está vacío: ${widget.producto.productoSustitutoNombre?.isEmpty}');
+                                  print('================================');
+                                  return const SizedBox.shrink();
+                                },
+                              ),
+                              // Mostrar información del producto sustituto o mensaje de debug
+                              if (widget.producto.productoSustitutoNombre !=
+                                      null &&
+                                  widget.producto.productoSustitutoNombre!
+                                      .isNotEmpty) ...[
+                                Text(
+                                  widget.producto.productoSustitutoNombre!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.blue[800],
+                                      ),
+                                ),
+                              ],
+                              if (widget.producto.productoSustitutoNombre ==
+                                      null ||
+                                  widget.producto.productoSustitutoNombre!
+                                      .isEmpty) ...[
+                                Text(
+                                  'DEBUG: Nombre="${widget.producto.productoSustitutoNombre}" (null=${widget.producto.productoSustitutoNombre == null}, empty=${widget.producto.productoSustitutoNombre?.isEmpty})',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Colors.red[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                ),
+                              ],
+                              if (widget.producto.productoSustitutoSku !=
+                                      null &&
+                                  widget.producto.productoSustitutoSku!
+                                      .isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'SKU: ${widget.producto.productoSustitutoSku}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Colors.blue[600],
+                                        fontFamily: 'monospace',
+                                      ),
+                                ),
+                              ],
+                              if (widget.producto.productoSustitutoSku ==
+                                      null ||
+                                  widget.producto.productoSustitutoSku!
+                                      .isEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'DEBUG: SKU="${widget.producto.productoSustitutoSku}" (null=${widget.producto.productoSustitutoSku == null}, empty=${widget.producto.productoSustitutoSku?.isEmpty})',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Colors.red[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (widget.producto.observacionesPreparacion !=
+                            null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Observaciones: ${widget.producto.observacionesPreparacion}',
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: Colors.blue[600],
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
 
@@ -430,7 +514,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       label: const Text('Escanear'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.primaryColor,
-                        side: BorderSide(color: AppTheme.primaryColor),
+                        side: const BorderSide(color: AppTheme.primaryColor),
                       ),
                     ),
                   ),
@@ -442,7 +526,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       label: const Text('Marcar'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.successColor,
-                        side: BorderSide(color: AppTheme.successColor),
+                        side: const BorderSide(color: AppTheme.successColor),
                       ),
                     ),
                   ),
@@ -458,7 +542,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       label: const Text('Sustituir'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.warningColor,
-                        side: BorderSide(color: AppTheme.warningColor),
+                        side: const BorderSide(color: AppTheme.warningColor),
                       ),
                     ),
                   ),
@@ -470,7 +554,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       label: const Text('No disponible'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.errorColor,
-                        side: BorderSide(color: AppTheme.errorColor),
+                        side: const BorderSide(color: AppTheme.errorColor),
                       ),
                     ),
                   ),
