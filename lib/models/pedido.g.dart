@@ -20,6 +20,14 @@ Pedido _$PedidoFromJson(Map<String, dynamic> json) => Pedido(
       productos: (json['productos'] as List<dynamic>)
           .map((e) => Producto.fromJson(e as Map<String, dynamic>))
           .toList(),
+      productosAgrupados:
+          (json['productosAgrupados'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(
+            k,
+            (e as List<dynamic>)
+                .map((e) => Producto.fromJson(e as Map<String, dynamic>))
+                .toList()),
+      ),
       resumen: ResumenPedido.fromJson(json['resumen'] as Map<String, dynamic>),
       fechaPedido: json['fechaPedido'] == null
           ? null
@@ -52,7 +60,6 @@ Map<String, dynamic> _$PedidoToJson(Pedido instance) {
     'observaciones': instance.observaciones,
     'franja': instance.franja,
     'productos': instance.productos,
-    'resumen': instance.resumen,
   };
 
   void writeNotNull(String key, dynamic value) {
@@ -61,6 +68,8 @@ Map<String, dynamic> _$PedidoToJson(Pedido instance) {
     }
   }
 
+  writeNotNull('productosAgrupados', instance.productosAgrupados);
+  val['resumen'] = instance.resumen;
   writeNotNull('fechaPedido', instance.fechaPedido?.toIso8601String());
   writeNotNull(
       'fechaEntregaEstimada', instance.fechaEntregaEstimada?.toIso8601String());
@@ -144,6 +153,10 @@ Producto _$ProductoFromJson(Map<String, dynamic> json) => Producto(
       referencia: json['referencia'] as String,
       textoWeb: json['textoWeb'] as String,
       idTambo: (json['idTambo'] as num).toInt(),
+      ean: json['ean'] as String?,
+      categoriaTamboId: (json['categoriaTamboId'] as num?)?.toInt(),
+      categoriaNombre: json['categoriaNombre'] as String?,
+      categoriaDescripcion: json['categoriaDescripcion'] as String?,
       nombre: json['nombre'] as String?,
       sku: json['sku'] as String?,
       categoria: json['categoria'] as String?,
@@ -156,9 +169,9 @@ Producto _$ProductoFromJson(Map<String, dynamic> json) => Producto(
       caracteristicas: json['caracteristicas'] as Map<String, dynamic>?,
       estadoPreparacion: json['estadoPreparacion'] as String?,
       codigoBarras: json['codigoBarras'] as String?,
-      productoSustitutoId: json['productoSustitutoId'] as String?,
-      productoSustitutoNombre: json['productoSustitutoNombre'] as String?,
-      productoSustitutoSku: json['productoSustitutoSku'] as String?,
+      productoSustitutoId: _intToString(json['producto_sustituto_id']),
+      productoSustitutoNombre: json['producto_sustituto_nombre'] as String?,
+      productoSustitutoSku: json['producto_sustituto_sku'] as String?,
       observacionesPreparacion: json['observacionesPreparacion'] as String?,
       fechaEscaneo: json['fechaEscaneo'] == null
           ? null
@@ -179,6 +192,10 @@ Map<String, dynamic> _$ProductoToJson(Producto instance) => <String, dynamic>{
       'referencia': instance.referencia,
       'textoWeb': instance.textoWeb,
       'idTambo': instance.idTambo,
+      'ean': instance.ean,
+      'categoriaTamboId': instance.categoriaTamboId,
+      'categoriaNombre': instance.categoriaNombre,
+      'categoriaDescripcion': instance.categoriaDescripcion,
       'nombre': instance.nombre,
       'sku': instance.sku,
       'categoria': instance.categoria,
@@ -191,9 +208,9 @@ Map<String, dynamic> _$ProductoToJson(Producto instance) => <String, dynamic>{
       'caracteristicas': instance.caracteristicas,
       'estadoPreparacion': instance.estadoPreparacion,
       'codigoBarras': instance.codigoBarras,
-      'productoSustitutoId': instance.productoSustitutoId,
-      'productoSustitutoNombre': instance.productoSustitutoNombre,
-      'productoSustitutoSku': instance.productoSustitutoSku,
+      'producto_sustituto_id': instance.productoSustitutoId,
+      'producto_sustituto_nombre': instance.productoSustitutoNombre,
+      'producto_sustituto_sku': instance.productoSustitutoSku,
       'observacionesPreparacion': instance.observacionesPreparacion,
       'fechaEscaneo': instance.fechaEscaneo?.toIso8601String(),
     };

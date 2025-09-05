@@ -26,6 +26,8 @@ dependencies:
   
   # Database
   mysql1: ^0.20.0
+  sqflite: ^2.3.0
+  sqflite_common_ffi_web: ^0.4.2+2  # Agregar esta línea
   
   # Local Storage
   shared_preferences: ^2.2.2
@@ -41,6 +43,7 @@ dependencies:
   
   # Barcode Scanner
   mobile_scanner: ^5.1.1
+  flutter_barcode_listener: ^0.1.4
   
   # Permissions
   permission_handler: ^11.3.1

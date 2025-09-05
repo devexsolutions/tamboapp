@@ -9,6 +9,7 @@ import 'package:tambo_admin/screens/pedido_detail_screen.dart';
 import 'package:tambo_admin/screens/login_screen.dart';
 import 'package:tambo_admin/theme/app_theme.dart';
 import 'package:tambo_admin/services/api_service.dart';
+import 'package:tambo_admin/screens/preparacion_pedido_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,7 +45,7 @@ class TamboAdminApp extends StatelessWidget {
 
   GoRouter _router(ApiAuthProvider authProvider) {
     return GoRouter(
-      initialLocation: '/',
+      initialLocation: '/login', // Cambiar de '/' a '/login'
       redirect: (context, state) {
         // Permitir acceso directo a todas las rutas sin autenticación
         return null;
@@ -63,6 +64,14 @@ class TamboAdminApp extends StatelessWidget {
           builder: (context, state) {
             final pedidoId = int.parse(state.pathParameters['id']!);
             return PedidoDetailScreen(pedidoId: pedidoId);
+          },
+        ),
+        // En las rutas, agregar:
+        GoRoute(
+          path: '/preparacion/:id',
+          builder: (context, state) {
+            final pedidoId = int.parse(state.pathParameters['id']!);
+            return PreparacionPedidoScreen(pedidoId: pedidoId);
           },
         ),
       ],

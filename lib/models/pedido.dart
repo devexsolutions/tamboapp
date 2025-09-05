@@ -2,6 +2,14 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'pedido.g.dart';
 
+// Helper function para convertir int a String
+String? _intToString(dynamic value) {
+  if (value == null) return null;
+  if (value is String) return value;
+  if (value is int) return value.toString();
+  return value.toString();
+}
+
 @JsonSerializable()
 class Pedido {
   final int id;
@@ -15,8 +23,13 @@ class Pedido {
   final String? observaciones;
   final String? franja;
   final List<Producto> productos;
+
+  // Nuevo campo para productos agrupados por categorías
+  @JsonKey(includeIfNull: false)
+  final Map<String, List<Producto>>? productosAgrupados;
+
   final ResumenPedido resumen;
-  
+
   // Campos adicionales para compatibilidad
   @JsonKey(includeIfNull: false)
   final DateTime? fechaPedido;
@@ -43,8 +56,8 @@ class Pedido {
     this.observaciones,
     this.franja,
     required this.productos,
+    this.productosAgrupados,
     required this.resumen,
-    // Campos adicionales para compatibilidad
     this.fechaPedido,
     this.fechaEntregaEstimada,
     this.franjaHoraria,
@@ -60,21 +73,40 @@ class Pedido {
   factory Pedido.fromJson(Map<String, dynamic> json) => _$PedidoFromJson(json);
   Map<String, dynamic> toJson() => _$PedidoToJson(this);
 
+  // Método para obtener productos por categoría
+  List<Producto> getProductosPorCategoria(String categoria) {
+    if (productosAgrupados != null) {
+      return productosAgrupados![categoria] ?? [];
+    }
+    return productos;
+  }
+
+  // Método para obtener todas las categorías disponibles
+  List<String> get categoriasDisponibles {
+    if (productosAgrupados != null) {
+      return productosAgrupados!.keys.toList();
+    }
+    return ['TODOS'];
+  }
+
+  // Método para verificar si tiene productos agrupados
+  bool get tieneProductosAgrupados => productosAgrupados != null;
+
   // Método para obtener el color del estado
   String get estadoColor {
     switch (estado.toLowerCase()) {
       case 'preparando':
-        return '#FF9800'; // Naranja
+        return '#FF9800';
       case 'listo_recogida':
-        return '#4CAF50'; // Verde
+        return '#4CAF50';
       case 'en_reparto':
-        return '#2196F3'; // Azul
+        return '#2196F3';
       case 'entregado':
-        return '#8BC34A'; // Verde claro
+        return '#8BC34A';
       case 'cancelado':
-        return '#F44336'; // Rojo
+        return '#F44336';
       default:
-        return '#9E9E9E'; // Gris
+        return '#9E9E9E';
     }
   }
 
@@ -192,7 +224,13 @@ class Producto {
   final String referencia;
   final String textoWeb;
   final int idTambo;
-  
+
+  // Nuevos campos del JSON
+  final String? ean;
+  final int? categoriaTamboId;
+  final String? categoriaNombre;
+  final String? categoriaDescripcion;
+
   // Campos adicionales para compatibilidad
   final String? nombre;
   final String? sku;
@@ -206,10 +244,13 @@ class Producto {
   final Map<String, dynamic>? caracteristicas;
 
   // Campos para el proceso de preparación
-  final String? estadoPreparacion; // 'pendiente', 'despachado', 'sustituido', 'no_disponible'
+  final String? estadoPreparacion;
   final String? codigoBarras;
+  @JsonKey(name: 'producto_sustituto_id', fromJson: _intToString)
   final String? productoSustitutoId;
+  @JsonKey(name: 'producto_sustituto_nombre')
   final String? productoSustitutoNombre;
+  @JsonKey(name: 'producto_sustituto_sku')
   final String? productoSustitutoSku;
   final String? observacionesPreparacion;
   final DateTime? fechaEscaneo;
@@ -228,7 +269,11 @@ class Producto {
     required this.referencia,
     required this.textoWeb,
     required this.idTambo,
-    // Campos adicionales para compatibilidad
+    // Nuevos campos
+    this.ean,
+    this.categoriaTamboId,
+    this.categoriaNombre,
+    this.categoriaDescripcion,
     this.nombre,
     this.sku,
     this.categoria,
@@ -344,7 +389,7 @@ class ResumenPedido {
   final double impuestos;
   final double gastosEnvio;
   final double total;
-  
+
   // Campos adicionales para compatibilidad
   final double? subtotalProductos;
   final double? iva;
@@ -361,7 +406,6 @@ class ResumenPedido {
     required this.impuestos,
     required this.gastosEnvio,
     required this.total,
-    // Campos adicionales para compatibilidad
     this.subtotalProductos,
     this.iva,
     this.gastoEnvio,

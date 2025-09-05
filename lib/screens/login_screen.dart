@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart'; // Añadir esta importación
 import '../providers/api_auth_provider.dart';
 import '../theme/app_theme.dart';
 
@@ -12,8 +13,10 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _emailController =
+      TextEditingController(text: 'admin@tambo.com'); // Datos de ejemplo
+  final _passwordController =
+      TextEditingController(text: '123456'); // Datos de ejemplo
   bool _obscurePassword = true;
 
   @override
@@ -25,38 +28,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _submitForm() async {
     if (_formKey.currentState!.validate()) {
-      final apiAuthProvider =
-          Provider.of<ApiAuthProvider>(context, listen: false);
-      
-      // Limpiar errores previos
-      apiAuthProvider.clearError();
-      
-      final success = await apiAuthProvider.login(
-        _emailController.text.trim(),
-        _passwordController.text,
+      // Simular login exitoso sin verificación de API
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('¡Inicio de sesión exitoso!'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
       );
 
-      if (success && mounted) {
-        // Mostrar mensaje de éxito
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('¡Inicio de sesión exitoso!'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
-          ),
-        );
-        
-        // Navegar a la pantalla principal
-        Navigator.of(context).pushReplacementNamed('/home');
-      } else if (mounted && apiAuthProvider.error != null) {
-        // Mostrar error en SnackBar también para mejor visibilidad
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(apiAuthProvider.error!),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 4),
-          ),
-        );
+      // Navegar directamente a la página de pedidos
+      if (mounted) {
+        context.go('/'); // Usar GoRouter para navegar
       }
     }
   }
@@ -105,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Título
           Text(
-            'Tambo Gestión de Pedidos',
+            'Gestión de Pedidos',
             style: Theme.of(context).textTheme.headlineMedium,
             textAlign: TextAlign.center,
           ),
@@ -131,7 +114,8 @@ class _LoginScreenState extends State<LoginScreen> {
               if (value == null || value.isEmpty) {
                 return 'Por favor, introduce tu email';
               }
-              if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+              if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+                  .hasMatch(value)) {
                 return 'Por favor, introduce un email válido';
               }
               return null;
@@ -149,15 +133,15 @@ class _LoginScreenState extends State<LoginScreen> {
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
                 icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility
-                      : Icons.visibility_off,
+                  _obscurePassword ? Icons.visibility : Icons.visibility_off,
                 ),
-                onPressed: isLoading ? null : () {
-                  setState(() {
-                    _obscurePassword = !_obscurePassword;
-                  });
-                },
+                onPressed: isLoading
+                    ? null
+                    : () {
+                        setState(() {
+                          _obscurePassword = !_obscurePassword;
+                        });
+                      },
               ),
             ),
             obscureText: _obscurePassword,
@@ -176,7 +160,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Error
           if (error != null) ...[
-            Container(
+            /*Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.red.shade50,
@@ -188,7 +172,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: TextStyle(color: Colors.red.shade800),
                 textAlign: TextAlign.center,
               ),
-            ),
+            ),*/
             const SizedBox(height: 16),
           ],
 

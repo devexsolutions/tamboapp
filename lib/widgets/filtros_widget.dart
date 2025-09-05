@@ -24,7 +24,8 @@ class FiltrosWidget extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Filtros por estado en web (sin scroll horizontal)
+        // COMENTADO: Filtros por estado en web
+        /*
         Text(
           'Filtrar por estado:',
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -74,8 +75,10 @@ class FiltrosWidget extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        */
 
-        // Filtros por tipo de entrega en web
+        // COMENTADO: Filtros por tipo de entrega en web
+        /*
         Text(
           'Filtrar por tipo de entrega:',
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -124,11 +127,70 @@ class FiltrosWidget extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        */
 
-        // Botón limpiar filtros
+        // Filtros por franja horaria (MANTENER VISIBLE)
+        Text(
+          'Filtrar por franja horaria:',
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _buildFiltroChip(
+              context,
+              'Todas las horas',
+              'todos',
+              provider.filtroFranjaHoraria,
+              (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+              icon: Icons.access_time,
+            ),
+            _buildFiltroChip(
+              context,
+              'Mañana (8:00-12:00)',
+              'manana',
+              provider.filtroFranjaHoraria,
+              (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+              icon: Icons.wb_sunny_outlined,
+            ),
+            _buildFiltroChip(
+              context,
+              'Mediodía (12:00-16:00)',
+              'mediodia',
+              provider.filtroFranjaHoraria,
+              (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+              icon: Icons.wb_sunny,
+            ),
+            _buildFiltroChip(
+              context,
+              'Tarde (16:00-20:00)',
+              'tarde',
+              provider.filtroFranjaHoraria,
+              (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+              icon: Icons.wb_twilight,
+            ),
+            _buildFiltroChip(
+              context,
+              'Noche (20:00-8:00)',
+              'noche',
+              provider.filtroFranjaHoraria,
+              (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+              icon: Icons.nightlight_round,
+            ),
+          ],
+        ),
+
+        // Botón limpiar filtros - COMENTADO PARA OCULTAR
+        /*
         if (provider.filtroEstado != 'todos' ||
             provider.filtroTipoEntrega != 'todos' ||
-            provider.busqueda.isNotEmpty) ...[
+            provider.filtroFranjaHoraria != 'todos' ||
+            provider.busqueda.isNotEmpty) ..[
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,
@@ -144,6 +206,7 @@ class FiltrosWidget extends StatelessWidget {
             ),
           ),
         ],
+        */
       ],
     );
   }
@@ -151,7 +214,8 @@ class FiltrosWidget extends StatelessWidget {
   Widget _buildMobileLayout(BuildContext context, ApiPedidosProvider provider) {
     return Column(
       children: [
-        // Filtros por estado
+        // COMENTADO: Filtros por estado en móvil
+        /*
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -198,9 +262,11 @@ class FiltrosWidget extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        */
 
-        // Filtros por tipo de entrega
+        // COMENTADO: Filtros por tipo de entrega en móvil
+        /*
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -243,11 +309,68 @@ class FiltrosWidget extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        */
 
-        // Botón limpiar filtros para móvil
+        // Filtros por franja horaria en móvil (MANTENER VISIBLE)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _buildFiltroChip(
+                context,
+                'Todas las horas',
+                'todos',
+                provider.filtroFranjaHoraria,
+                (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+                icon: Icons.access_time,
+              ),
+              const SizedBox(width: 8),
+              _buildFiltroChip(
+                context,
+                'Mañana (8:00-12:00)',
+                'manana',
+                provider.filtroFranjaHoraria,
+                (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+                icon: Icons.wb_sunny_outlined,
+              ),
+              const SizedBox(width: 8),
+              _buildFiltroChip(
+                context,
+                'Mediodía (12:00-16:00)',
+                'mediodia',
+                provider.filtroFranjaHoraria,
+                (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+                icon: Icons.wb_sunny,
+              ),
+              const SizedBox(width: 8),
+              _buildFiltroChip(
+                context,
+                'Tarde (16:00-20:00)',
+                'tarde',
+                provider.filtroFranjaHoraria,
+                (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+                icon: Icons.wb_twilight,
+              ),
+              const SizedBox(width: 8),
+              _buildFiltroChip(
+                context,
+                'Noche (20:00-8:00)',
+                'noche',
+                provider.filtroFranjaHoraria,
+                (valor) => provider.aplicarFiltroFranjaHoraria(valor),
+                icon: Icons.nightlight_round,
+              ),
+            ],
+          ),
+        ),
+
+        // Botón limpiar filtros para móvil - COMENTADO PARA OCULTAR
+        /*
         if (provider.filtroEstado != 'todos' ||
             provider.filtroTipoEntrega != 'todos' ||
-            provider.busqueda.isNotEmpty) ...[
+            provider.filtroFranjaHoraria != 'todos' ||
+            provider.busqueda.isNotEmpty) ..[
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -263,6 +386,7 @@ class FiltrosWidget extends StatelessWidget {
             ),
           ),
         ],
+        */
       ],
     );
   }

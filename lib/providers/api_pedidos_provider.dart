@@ -1,40 +1,64 @@
 import 'package:flutter/foundation.dart';
+import 'dart:async'; // NUEVO: Para Timer
 import '../models/pedido.dart';
+import '../models/preparacion_estado.dart';
 import '../services/api_service.dart';
+import '../services/preparacion_persistence_service.dart';
 
 class ApiPedidosProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
-  
+  final PreparacionPersistenceService _persistenceService =
+      PreparacionPersistenceService();
+
   List<Pedido> _pedidos = [];
   List<Pedido> _pedidosFiltrados = [];
   bool _isLoading = false;
+  bool _isLoadingMore = false; // NUEVO: Para indicar carga de más elementos
   String? _error;
-  
+
   // Cache de categorías
   Map<int, String> _categoriasCache = {};
   bool _categoriasLoaded = false;
-  
+
+  // NUEVO: Variables para debouncing y caché
+  Timer? _debounceTimer;
+  final Duration _debounceDelay = Duration(milliseconds: 500);
+  final int _minSearchLength = 3;
+
+  // NUEVO: Caché de búsquedas
+  Map<String, List<Pedido>> _searchCache = {};
+  DateTime? _lastCacheUpdate;
+  final Duration _cacheExpiration = Duration(minutes: 5);
+
+  // NUEVO: Caché local de pedidos originales para filtrado instantáneo
+  List<Pedido> _pedidosOriginales = [];
+
   // Filtros
   String _filtroEstado = 'todos';
   String _filtroTipoEntrega = 'todos';
+  String _filtroFranjaHoraria = 'todos';
   String _busqueda = '';
 
-  // Paginación
-  int _currentPage = 1;
-  int _totalPages = 1;
-  int _totalPedidos = 0;
+  // MODIFICADO: Variables para infinite scroll
+  int _currentOffset = 0; // Reemplaza _currentPage
   final int _itemsPerPage = 20;
+  bool _hasMoreData = true; // NUEVO: Indica si hay más datos disponibles
+  bool _allDataLoaded =
+      false; // NUEVO: Indica si todos los datos han sido cargados
 
   // Getters
   List<Pedido> get pedidos => _pedidosFiltrados;
   bool get isLoading => _isLoading;
+  bool get isLoadingMore => _isLoadingMore; // NUEVO
+  bool get hasMoreData => _hasMoreData; // NUEVO
+  bool get allDataLoaded => _allDataLoaded; // NUEVO
   String? get error => _error;
   String get filtroEstado => _filtroEstado;
   String get filtroTipoEntrega => _filtroTipoEntrega;
+  String get filtroFranjaHoraria => _filtroFranjaHoraria;
   String get busqueda => _busqueda;
-  int get currentPage => _currentPage;
-  int get totalPages => _totalPages;
-  int get totalPedidos => _totalPedidos;
+  int get totalPedidos =>
+      _pedidos.length; // MODIFICADO: Ahora retorna el total cargado
 
   // Estadísticas calculadas
   int get pedidosPreparando =>
@@ -60,23 +84,23 @@ class ApiPedidosProvider with ChangeNotifier {
     if (_categoriasLoaded && _categoriasCache.isNotEmpty) {
       return; // Ya están cargadas
     }
-    
+
     try {
       print('📦 Cargando categorías desde API...');
       final response = await _apiService.getCategorias();
-      
+
       if (response['success'] == true && response['data'] != null) {
         _categoriasCache.clear();
-        
+
         for (var categoria in response['data']) {
           final idTambo = categoria['id_tambo'] as int;
           final nombre = categoria['nombre'] as String;
           _categoriasCache[idTambo] = nombre;
         }
-        
+
         _categoriasLoaded = true;
         print('✅ Categorías cargadas: ${_categoriasCache.length} categorías');
-        
+
         // Log de algunas categorías para debug
         var count = 0;
         _categoriasCache.forEach((idTambo, nombre) {
@@ -89,31 +113,210 @@ class ApiPedidosProvider with ChangeNotifier {
           print('   ... y ${_categoriasCache.length - 5} categorías más');
         }
       } else {
-        print('⚠️ Error al cargar categorías: ${response['error'] ?? 'Respuesta inválida'}');
+        print(
+            '⚠️ Error al cargar categorías: ${response['error'] ?? 'Respuesta inválida'}');
       }
     } catch (e) {
       print('❌ Error al cargar categorías: $e');
       // No lanzar error, continuar sin categorías
     }
   }
-  
+
+  // NUEVO: Método para aplicar estados guardados localmente
+  Future<void> _aplicarEstadosLocales() async {
+    for (int i = 0; i < _pedidos.length; i++) {
+      final pedido = _pedidos[i];
+      final estadosGuardados =
+          await _persistenceService.obtenerEstadosPreparacion(pedido.id);
+
+      if (estadosGuardados.isNotEmpty) {
+        final productosActualizados = <Producto>[];
+
+        for (final producto in pedido.productos) {
+          final estadoGuardado = estadosGuardados.firstWhere(
+            (estado) => estado.productoId == producto.id,
+            orElse: () => PreparacionEstado(
+              id: 0,
+              pedidoId: pedido.id,
+              productoId: producto.id,
+              estado: 'pendiente',
+              timestamp: DateTime.now(),
+              comentario: '',
+              importeAfectado: 0.0,
+            ),
+          );
+
+          // Solo aplicar estado guardado si el producto no tiene un estado específico del backend
+          final estadoFinal = (producto.estadoPreparacion != null &&
+                  producto.estadoPreparacion != 'pendiente')
+              ? producto.estadoPreparacion!
+              : estadoGuardado.estado;
+
+          // Crear producto con estado actualizado
+          final productoActualizado = Producto(
+            idTambo: producto.idTambo,
+            textoWeb: producto.textoWeb ?? '',
+            referencia: producto.referencia,
+            accionCompra: producto.accionCompra,
+            id: producto.id,
+            idPedido: producto.idPedido,
+            idProducto: producto.idProducto,
+            detalles: producto.detalles,
+            cantidad: producto.cantidad,
+            precioUnidad: producto.precioUnidad,
+            iva: producto.iva,
+            subtotal: producto.subtotal,
+            categoria: producto.categoria,
+            codigoBarras: producto.codigoBarras,
+            estadoPreparacion: estadoFinal, // Usar estado final calculado
+            fechaEscaneo: estadoGuardado.timestamp,
+            observaciones: estadoGuardado.comentario,
+          );
+          productosActualizados.add(productoActualizado);
+        }
+
+        // Crear pedido actualizado con productos que tienen estados aplicados
+        final pedidoActualizado = Pedido(
+          id: pedido.id,
+          cliente: pedido.cliente,
+          estado: pedido.estado,
+          tipoEntrega: pedido.tipoEntrega,
+          total: pedido.total,
+          metodoPago: pedido.metodoPago,
+          productos: productosActualizados, // Productos con estados aplicados
+          resumen: pedido.resumen,
+          idEnvio: pedido.idEnvio,
+          estadoDesc: pedido.estadoDesc,
+          observaciones: pedido.observaciones,
+          franja: pedido.franja,
+          fechaPedido: pedido.fechaPedido,
+          fechaEntregaEstimada: pedido.fechaEntregaEstimada,
+          franjaHoraria: pedido.franjaHoraria,
+          clienteObj: pedido.clienteObj,
+          observacionesGenerales: pedido.observacionesGenerales,
+          estadoPago: pedido.estadoPago,
+          repartidor: pedido.repartidor,
+          vehiculo: pedido.vehiculo,
+          codigoRecogida: pedido.codigoRecogida,
+          tiempoEstimadoLlegada: pedido.tiempoEstimadoLlegada,
+        );
+
+        _pedidos[i] = pedidoActualizado;
+      }
+    }
+  }
+
+  // ✅ REEMPLAZAR método buscarPedidos con versión optimizada
+  Future<void> buscarPedidos(String query) async {
+    _busqueda = query;
+
+    // Cancelar timer anterior si existe
+    _debounceTimer?.cancel();
+
+    if (query.isEmpty) {
+      await cargarPedidos(refresh: true);
+      return;
+    }
+
+    // Para consultas cortas, usar filtrado local instantáneo
+    if (query.length < _minSearchLength && _pedidosOriginales.isNotEmpty) {
+      _filtrarLocalmente(query);
+      return;
+    }
+
+    // Verificar caché para consultas largas
+    if (_isCacheValid() && _searchCache.containsKey(query)) {
+      _pedidos = List.from(_searchCache[query]!);
+      _aplicarFiltros();
+      notifyListeners();
+      return;
+    }
+
+    // Aplicar debouncing para búsquedas en servidor
+    _debounceTimer = Timer(_debounceDelay, () {
+      _ejecutarBusquedaServidor(query);
+    });
+  }
+
+  // NUEVO: Filtrado local instantáneo
+  void _filtrarLocalmente(String query) {
+    final queryLower = query.toLowerCase();
+    final pedidosFiltrados = _pedidosOriginales.where((pedido) {
+      return pedido.cliente.toLowerCase().contains(queryLower) ||
+          pedido.id.toString().contains(query) ||
+          (pedido.observaciones?.toLowerCase().contains(queryLower) ?? false) ||
+          pedido.productos.any((producto) =>
+              producto.detalles.toLowerCase().contains(queryLower));
+    }).toList();
+
+    _pedidos = pedidosFiltrados;
+    _aplicarFiltros();
+    notifyListeners();
+  }
+
+  // NUEVO: Ejecutar búsqueda en servidor con debouncing
+  Future<void> _ejecutarBusquedaServidor(String query) async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final pedidosData = await _apiService.searchPedidos(query);
+      final resultados =
+          pedidosData.map((data) => _mapApiToPedido(data)).toList();
+
+      // Guardar en caché
+      _searchCache[query] = List.from(resultados);
+      _lastCacheUpdate = DateTime.now();
+
+      _pedidos = resultados;
+      _aplicarFiltros();
+      _isLoading = false;
+      notifyListeners();
+    } catch (e) {
+      _error = 'Error en la búsqueda: $e';
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // NUEVO: Verificar si el caché es válido
+  bool _isCacheValid() {
+    if (_lastCacheUpdate == null) return false;
+    return DateTime.now().difference(_lastCacheUpdate!) < _cacheExpiration;
+  }
+
+  // NUEVO: Limpiar caché
+  void _limpiarCache() {
+    _searchCache.clear();
+    _lastCacheUpdate = null;
+  }
+
   // Cargar pedidos desde la API
   Future<void> cargarPedidos({bool refresh = false}) async {
     if (refresh) {
-      _currentPage = 1;
+      _currentOffset = 0;
       _pedidos.clear();
+      _pedidosOriginales.clear();
+      _hasMoreData = true;
+      _allDataLoaded = false;
+      _limpiarCache();
     }
 
-    _isLoading = true;
+    // Evitar múltiples cargas simultáneas
+    if (_isLoading && !refresh) return;
+
+    _isLoading = refresh;
+    _isLoadingMore = !refresh;
     _error = null;
     notifyListeners();
 
     try {
       // Cargar categorías primero
       await _cargarCategorias();
-      
+
       final response = await _apiService.getPedidos(
-        page: _currentPage,
+        page: (_currentOffset ~/ _itemsPerPage) + 1,
         limit: _itemsPerPage,
         estado: _filtroEstado != 'todos' ? _filtroEstado : null,
       );
@@ -122,60 +325,110 @@ class ApiPedidosProvider with ChangeNotifier {
       final pagination = response['pagination'] ?? {};
 
       // Convertir datos de API a modelos Pedido
-      final nuevosPedidos =
-          pedidosData.map((data) => _mapApiToPedido(data)).toList();
+      print('📊 Tipo de pedidosData: ${pedidosData.runtimeType}');
+      if (pedidosData.isNotEmpty) {
+        print('📊 Tipo del primer elemento: ${pedidosData.first.runtimeType}');
+        print('📊 Contenido del primer elemento: ${pedidosData.first}');
+      }
+
+      final nuevosPedidos = <Pedido>[];
+
+      for (var data in pedidosData) {
+        if (data is! Map<String, dynamic>) {
+          print('⚠️ Elemento ignorado (no es Map): $data');
+          continue;
+        }
+
+        try {
+          final pedido = _mapApiToPedido(data);
+          nuevosPedidos.add(pedido);
+        } catch (e) {
+          print('❌ Error al mapear pedido: $e');
+          print('📦 Datos del pedido problemático: $data');
+          // Continuar con el siguiente pedido en lugar de fallar completamente
+          continue;
+        }
+      }
 
       if (refresh) {
         _pedidos = nuevosPedidos;
+        _pedidosOriginales = List.from(nuevosPedidos);
       } else {
-        _pedidos.addAll(nuevosPedidos);
+        // CORREGIDO: Filtrar pedidos duplicados antes de agregar
+        final pedidosExistentesIds = _pedidos.map((p) => p.id).toSet();
+        final pedidosNuevosUnicos = nuevosPedidos
+            .where((pedido) => !pedidosExistentesIds.contains(pedido.id))
+            .toList();
+
+        _pedidos.addAll(pedidosNuevosUnicos);
+        _pedidosOriginales.addAll(pedidosNuevosUnicos);
+
+        // Actualizar offset solo con pedidos realmente nuevos
+        _currentOffset += pedidosNuevosUnicos.length;
       }
 
-      // Actualizar información de paginación
-      _totalPages = pagination['total_pages'] ?? 1;
-      _totalPedidos = pagination['total'] ?? 0;
+      // Actualizar offset y estado de carga
+      _currentOffset += nuevosPedidos.length;
+
+      // Verificar si hay más datos disponibles
+      final totalDisponible = pagination['total'] ?? 0;
+      _hasMoreData = _currentOffset < totalDisponible;
+      _allDataLoaded = !_hasMoreData;
+
+      // Si no se cargaron nuevos pedidos, marcar como sin más datos
+      if (nuevosPedidos.isEmpty) {
+        _hasMoreData = false;
+        _allDataLoaded = true;
+      }
+
+      // NUEVO: Aplicar estados guardados localmente
+      await _aplicarEstadosLocales();
 
       _aplicarFiltros();
       _isLoading = false;
+      _isLoadingMore = false;
       notifyListeners();
     } catch (e) {
       _error = 'Error al cargar los pedidos: $e';
       _isLoading = false;
+      _isLoadingMore = false;
       notifyListeners();
     }
   }
 
-  // Cargar más pedidos (paginación)
+  // NUEVO: Método específico para cargar más pedidos (infinite scroll)
   Future<void> cargarMasPedidos() async {
-    if (_currentPage < _totalPages && !_isLoading) {
-      _currentPage++;
-      await cargarPedidos();
-    }
-  }
-
-  // Buscar pedidos
-  Future<void> buscarPedidos(String query) async {
-    _busqueda = query;
-
-    if (query.isEmpty) {
-      await cargarPedidos(refresh: true);
+    if (!_hasMoreData || _isLoading || _isLoadingMore || _allDataLoaded) {
       return;
     }
 
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    await cargarPedidos(refresh: false);
+  }
 
+  // NUEVO: Método para verificar si se debe cargar más contenido
+  bool shouldLoadMore(double scrollPosition, double maxScrollExtent) {
+    const double threshold = 200.0; // Cargar cuando falten 200px para el final
+    return scrollPosition >= (maxScrollExtent - threshold) &&
+        _hasMoreData &&
+        !_isLoading &&
+        !_isLoadingMore;
+  }
+
+  // MODIFICADO: Reset para búsquedas
+  void _resetInfiniteScroll() {
+    _currentOffset = 0;
+    _hasMoreData = true;
+    _allDataLoaded = false;
+  }
+
+  // Buscar productos públicamente (para validación en tiempo real)
+  Future<List<Map<String, dynamic>>> buscarProductos(String query) async {
     try {
-      final pedidosData = await _apiService.searchPedidos(query);
-      _pedidos = pedidosData.map((data) => _mapApiToPedido(data)).toList();
-      _aplicarFiltros();
-      _isLoading = false;
-      notifyListeners();
+      final productos = await _apiService.searchProductos(query);
+      return List<Map<String, dynamic>>.from(productos);
     } catch (e) {
-      _error = 'Error en la búsqueda: $e';
-      _isLoading = false;
-      notifyListeners();
+      print('❌ Error al buscar productos: $e');
+      return [];
     }
   }
 
@@ -187,15 +440,39 @@ class ApiPedidosProvider with ChangeNotifier {
       print('📦 Datos recibidos de la API: $response');
       print('📦 Tipo de respuesta: ${response.runtimeType}');
       print('📦 Claves de la respuesta: ${response.keys.toList()}');
-      
+
+      // LOG ESPECÍFICO PARA PEDIDO 713
+      if (id == 713) {
+        print('🚨 [PEDIDO 713] Análisis detallado:');
+        print('🚨 [PEDIDO 713] Respuesta completa: ${response.toString()}');
+        if (response.containsKey('productos')) {
+          print(
+              '🚨 [PEDIDO 713] Campo productos existe: ${response['productos']}');
+          print(
+              '🚨 [PEDIDO 713] Tipo de productos: ${response['productos'].runtimeType}');
+          if (response['productos'] is List) {
+            print(
+                '🚨 [PEDIDO 713] Cantidad de productos en lista: ${(response['productos'] as List).length}');
+          }
+        }
+        if (response.containsKey('resumen')) {
+          print('🚨 [PEDIDO 713] Resumen: ${response['resumen']}');
+          if (response['resumen'] != null &&
+              response['resumen']['total_productos'] != null) {
+            print(
+                '🚨 [PEDIDO 713] Total productos en resumen: ${response['resumen']['total_productos']}');
+          }
+        }
+      }
+
       if (response.isEmpty) {
         print('❌ No se recibieron datos de la API');
         return null;
       }
-      
+
       // La API puede devolver el pedido en diferentes formatos
       Map<String, dynamic> pedidoData;
-      
+
       if (response.containsKey('data') && response['data'] is List) {
         // Formato con array en 'data'
         print('📋 Formato detectado: Array en data');
@@ -218,7 +495,8 @@ class ApiPedidosProvider with ChangeNotifier {
         print('📋 Formato detectado: Pedido con id');
         pedidoData = Map<String, dynamic>.from(response);
         // Convertir 'id' a 'id_pedido' si es necesario
-        if (!pedidoData.containsKey('id_pedido') && pedidoData.containsKey('id')) {
+        if (!pedidoData.containsKey('id_pedido') &&
+            pedidoData.containsKey('id')) {
           pedidoData['id_pedido'] = pedidoData['id'];
         }
       } else if (response.containsKey('id_envio')) {
@@ -236,28 +514,64 @@ class ApiPedidosProvider with ChangeNotifier {
           // Preservar productos originales si existen
           'productos': response['productos'] ?? [],
           // Preservar resumen original si existe
-          'resumen': response['resumen'] ?? {
-            'subtotal': 0.0,
-            'total_productos': 0,
-            'total_items': 0,
-            'descuentos': 0.0,
-            'impuestos': 0.0,
-            'gastos_envio': 0.0,
-            'total': 0.0
-          }
+          'resumen': response['resumen'] ??
+              {
+                'subtotal': 0.0,
+                'total_productos': 0,
+                'total_items': 0,
+                'descuentos': 0.0,
+                'impuestos': 0.0,
+                'gastos_envio': 0.0,
+                'total': 0.0
+              }
         };
-        
-        print('📦 Productos preservados: ${(response['productos'] as List?)?.length ?? 0}');
-        print('📦 Resumen preservado: ${response['resumen'] != null ? 'Sí' : 'No'}');
+
+        print(
+            '📦 Productos preservados: ${(response['productos'] as List?)?.length ?? 0}');
+        print(
+            '📦 Resumen preservado: ${response['resumen'] != null ? 'Sí' : 'No'}');
       } else {
         print('❌ Formato de respuesta no reconocido para pedido ID: $id');
         print('📦 Estructura de respuesta: ${response.toString()}');
         return null;
       }
-      
+
+      // Validar que el pedido tenga productos
+      if (pedidoData['productos'] == null ||
+          (pedidoData['productos'] is List &&
+              (pedidoData['productos'] as List).isEmpty)) {
+        print(
+            '⚠️ ADVERTENCIA: Pedido $id no tiene productos en la respuesta de la API');
+        print('📋 Estructura completa: ${pedidoData.toString()}');
+      }
+
       print('📋 Datos del pedido a mapear: $pedidoData');
+      print('🔍 [DEBUG] ID del pedido antes de mapear: $id');
+      print('🔍 [DEBUG] ID en pedidoData: ${pedidoData['id_pedido']}');
       final pedido = _mapApiToPedido(pedidoData);
+      print('🔍 [DEBUG] ID del pedido después de mapear: ${pedido.id}');
       print('✅ Pedido mapeado exitosamente: ${pedido.id} - ${pedido.cliente}');
+
+      // CORREGIDO: Actualizar ambas listas para mantener sincronización
+      final idx = _pedidos.indexWhere((p) => p.id == pedido.id);
+      final idxOriginales =
+          _pedidosOriginales.indexWhere((p) => p.id == pedido.id);
+
+      if (idx == -1) {
+        _pedidos.add(pedido);
+      } else {
+        _pedidos[idx] = pedido;
+      }
+
+      // NUEVO: También actualizar _pedidosOriginales para mantener consistencia
+      if (idxOriginales == -1) {
+        _pedidosOriginales.add(pedido);
+      } else {
+        _pedidosOriginales[idxOriginales] = pedido;
+      }
+
+      _aplicarFiltros();
+      notifyListeners();
       return pedido;
     } catch (e) {
       print('❌ Error al obtener pedido: $e');
@@ -315,6 +629,221 @@ class ApiPedidosProvider with ChangeNotifier {
     }
   }
 
+  // Actualizar estado de producto con soporte para sustituciones
+  Future<bool> actualizarEstadoProducto(
+    int pedidoId,
+    String productoId,
+    String nuevoEstado, {
+    String? codigoBarras,
+    DateTime? fechaEscaneo,
+    String? productoSustitutoNombre,
+    String? productoSustitutoSku,
+    String? observaciones,
+    double? cantidadNoDisponible,
+    double? cantidadSustitucion, // Nuevo parámetro
+  }) async {
+    try {
+      // Llamar al nuevo endpoint del backend para actualizar el estado del producto
+      final response = await _apiService.updateEstadoProducto(
+        pedidoId: pedidoId,
+        productoId: int.parse(productoId),
+        estado: nuevoEstado,
+      );
+
+      if (response['success'] == true) {
+        // SOLUCIÓN OPTIMIZADA: Usar directamente la respuesta actualizada del backend
+        // El backend ya devuelve productos y resumen actualizados
+        print('🔄 Actualizando pedido con datos del backend...');
+
+        // Buscar el pedido en ambas listas
+        final idx = _pedidos.indexWhere((p) => p.id == pedidoId);
+        final idxOriginales =
+            _pedidosOriginales.indexWhere((p) => p.id == pedidoId);
+
+        if (idx != -1) {
+          // Crear datos actualizados del pedido combinando respuesta del backend
+          final pedidoActual = _pedidos[idx];
+
+          // CORREGIDO: Usar 'total' en lugar de 'total_pedido'
+          final totalActualizado =
+              response['totales']?['total'] ?? pedidoActual.total;
+
+          final pedidoData = {
+            ...pedidoActual.toJson(),
+            'id_pedido': pedidoId,
+            'productos': response['productos'],
+            'resumen': response['resumen'],
+          };
+
+          // Mapear el pedido actualizado
+          final pedidoActualizado = _mapApiToPedido(pedidoData);
+
+          // Actualizar en ambas listas
+          _pedidos[idx] = pedidoActualizado;
+          if (idxOriginales != -1) {
+            _pedidosOriginales[idxOriginales] = pedidoActualizado;
+          }
+
+          // Aplicar filtros y notificar
+          _aplicarFiltros();
+          notifyListeners();
+
+          print(
+              '✅ Pedido actualizado con resumen del backend: Total=${pedidoActualizado.resumen.total}');
+          print(
+              '📊 Totales actualizados: Subtotal=${response['totales']?['subtotal']}, Total=${totalActualizado}');
+          return true;
+        } else {
+          // Si no encontramos el pedido localmente, recargar desde la API
+          print('⚠️ Pedido no encontrado localmente, recargando desde API...');
+          await obtenerPedidoPorId(pedidoId);
+          return true;
+        }
+      }
+      return false;
+    } catch (e) {
+      _error = 'Error al actualizar producto: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Nuevo método para sustitución completa
+  Future<bool> sustituirProducto(
+    int pedidoId,
+    String productoId,
+    int idProductoSustituto,
+    double cantidad, {
+    String? observaciones,
+  }) async {
+    try {
+      print('🔄 [PROVIDER] Iniciando sustitución...');
+      print('   - Pedido ID: $pedidoId');
+      print('   - Producto ID: $productoId');
+      print('   - Producto sustituto ID: $idProductoSustituto');
+      print('   - Cantidad: $cantidad');
+
+      final response = await _apiService.sustituirProducto(
+        pedidoId: pedidoId,
+        productoId: int.parse(productoId),
+        idProductoSustituto: idProductoSustituto,
+        cantidad: cantidad,
+        observaciones: observaciones,
+      );
+
+      print('📥 [PROVIDER] Respuesta del backend:');
+      print('   - Response completo: $response');
+      print("   - Success: ${response['success']}");
+      print("   - Message: ${response['message'] ?? 'Sin mensaje'}");
+
+      if (response['success'] == true) {
+        print('✅ [PROVIDER] Sustitución exitosa, actualizando pedido...');
+
+        // Actualizar el pedido con los datos del backend
+        final idx = _pedidos.indexWhere((p) => p.id == pedidoId);
+        final idxOriginales =
+            _pedidosOriginales.indexWhere((p) => p.id == pedidoId);
+
+        print('   - Índice en _pedidos: $idx');
+        print('   - Índice en _pedidosOriginales: $idxOriginales');
+
+        if (idx != -1) {
+          final pedidoActual = _pedidos[idx];
+
+          final totalActualizado =
+              response['resumen']?['total'] ?? pedidoActual.total;
+
+          final pedidoData = {
+            'id_pedido': pedidoActual.id,
+            'nombre_cliente': pedidoActual.cliente,
+            'estado': pedidoActual.estado,
+            'tipo_entrega': pedidoActual.tipoEntrega,
+            'total': totalActualizado,
+            'metodo_pago': pedidoActual.metodoPago,
+            'productos': response['productos'] ?? {},
+            'resumen': {
+              'subtotal': response['resumen']?['subtotal'] ??
+                  pedidoActual.resumen.subtotal,
+              'total': totalActualizado,
+              'total_productos': response['resumen']?['total_productos'] ??
+                  pedidoActual.resumen.totalProductos,
+              'total_items': response['resumen']?['total_items'] ??
+                  pedidoActual.resumen.totalItems,
+              'descuentos': response['resumen']?['descuentos'] ??
+                  pedidoActual.resumen.descuentos,
+              'impuestos': response['resumen']?['impuestos'] ??
+                  pedidoActual.resumen.impuestos,
+              'gastos_envio': response['resumen']?['gastos_envio'] ??
+                  pedidoActual.resumen.gastosEnvio,
+            },
+            'id_envio': pedidoActual.idEnvio,
+            'estado_desc': pedidoActual.estadoDesc,
+            'observaciones': pedidoActual.observaciones,
+            'franja': pedidoActual.franja,
+            'fecha_pedido': pedidoActual.fechaPedido?.toIso8601String(),
+            'fecha_entrega_estimada':
+                pedidoActual.fechaEntregaEstimada?.toIso8601String(),
+            'franja_horaria': pedidoActual.franjaHoraria,
+            'cliente': pedidoActual.clienteObj?.toJson(),
+            'observaciones_generales': pedidoActual.observacionesGenerales,
+            'estado_pago': pedidoActual.estadoPago,
+            'repartidor': pedidoActual.repartidor,
+            'vehiculo': pedidoActual.vehiculo,
+            'codigo_recogida': pedidoActual.codigoRecogida,
+            'tiempo_estimado_llegada': pedidoActual.tiempoEstimadoLlegada,
+          };
+
+          final pedidoActualizado = _mapApiToPedido(pedidoData);
+
+          _pedidos[idx] = pedidoActualizado;
+          if (idxOriginales != -1) {
+            _pedidosOriginales[idxOriginales] = pedidoActualizado;
+          }
+
+          _aplicarFiltros();
+          notifyListeners();
+          print('✅ [PROVIDER] Pedido actualizado y listeners notificados');
+        } else {
+          print('⚠️ [PROVIDER] No se encontró el pedido en las listas');
+        }
+
+        return true;
+      } else {
+        print('❌ [PROVIDER] Backend retornó success=false');
+        return false;
+      }
+    } catch (e) {
+      print('💥 [PROVIDER] Excepción capturada: $e');
+      print('📍 [PROVIDER] Tipo de error: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  // Buscar producto sustituto por SKU o nombre
+  Future<Map<String, dynamic>?> _buscarProductoSustituto(String query) async {
+    try {
+      final productos = await _apiService.searchProductos(query);
+      if (productos.isNotEmpty) {
+        return productos.first;
+      }
+      return null;
+    } catch (e) {
+      print('❌ Error al buscar producto sustituto: $e');
+      return null;
+    }
+  }
+
+  // Obtener sustituciones de un envío
+  Future<List<Map<String, dynamic>>> obtenerSustituciones(int idEnvio) async {
+    try {
+      final response = await _apiService.getSustitucionesByEnvio(idEnvio);
+      return List<Map<String, dynamic>>.from(response['sustituciones'] ?? []);
+    } catch (e) {
+      print('❌ Error al obtener sustituciones: $e');
+      return [];
+    }
+  }
+
   // Aplicar filtros
   void aplicarFiltroEstado(String estado) {
     _filtroEstado = estado;
@@ -328,129 +857,218 @@ class ApiPedidosProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  void aplicarFiltroFranjaHoraria(String franja) {
+    _filtroFranjaHoraria = franja;
+    _aplicarFiltros();
+    notifyListeners();
+  }
+
   void _aplicarFiltros() {
     _pedidosFiltrados = _pedidos.where((pedido) {
       bool cumpleFiltroEstado =
           _filtroEstado == 'todos' || pedido.estado == _filtroEstado;
       bool cumpleFiltroTipo = _filtroTipoEntrega == 'todos' ||
           pedido.tipoEntrega == _filtroTipoEntrega;
+      bool cumpleFiltroFranja = _filtroFranjaHoraria == 'todos' ||
+          _verificarFranjaHoraria(pedido, _filtroFranjaHoraria);
       bool cumpleBusqueda = _busqueda.isEmpty ||
-          pedido.id.toString().toLowerCase().contains(_busqueda.toLowerCase()) ||
+          pedido.id
+              .toString()
+              .toLowerCase()
+              .contains(_busqueda.toLowerCase()) ||
           pedido.cliente.toLowerCase().contains(_busqueda.toLowerCase()) ||
-          (pedido.clienteObj?.nombre.toLowerCase().contains(_busqueda.toLowerCase()) ?? false) ||
-          (pedido.clienteObj?.email.toLowerCase().contains(_busqueda.toLowerCase()) ?? false);
+          (pedido.clienteObj?.nombre
+                  .toLowerCase()
+                  .contains(_busqueda.toLowerCase()) ??
+              false) ||
+          (pedido.clienteObj?.email
+                  .toLowerCase()
+                  .contains(_busqueda.toLowerCase()) ??
+              false);
 
-      return cumpleFiltroEstado && cumpleFiltroTipo && cumpleBusqueda;
+      return cumpleFiltroEstado &&
+          cumpleFiltroTipo &&
+          cumpleFiltroFranja &&
+          cumpleBusqueda;
     }).toList();
   }
 
+  bool _verificarFranjaHoraria(Pedido pedido, String franja) {
+    if (pedido.fechaEntregaEstimada == null) return false;
+
+    final hora = pedido.fechaEntregaEstimada!.hour;
+
+    switch (franja) {
+      case 'manana':
+        return hora >= 8 && hora < 12;
+      case 'mediodia':
+        return hora >= 12 && hora < 16;
+      case 'tarde':
+        return hora >= 16 && hora < 20;
+      case 'noche':
+        return hora >= 20 || hora < 8;
+      default:
+        return true;
+    }
+  }
+
+  // Mapear estado descriptivo a ID numérico
+  String _mapearEstadoDescriptivoAId(String estado) {
+    final valor = estado.toString(); // Asegura String aunque venga numérico
+    switch (valor.toLowerCase()) {
+      case 'en espera de preparación':
+      case 'en espera de preparacion':
+      case 'pendiente':
+        return '1';
+      case 'servido':
+      case 'listo_recogida':
+      case 'preparado':
+        return '2';
+      case 'pendiente de pago':
+        return '3';
+      default:
+        // Si ya viene como ID numérico ('1','2','7', etc.), devolver tal cual
+        if (RegExp(r'^\d+$').hasMatch(valor)) return valor;
+        return valor;
+    }
+  }
+
   // Mapear datos de API a modelo Pedido
-  Pedido _mapApiToPedido(Map<String, dynamic> data) {
-    print('Mapeando pedido con datos: $data');
-    
-    // Mapear productos
-    final List<Producto> productos = [];
-    if (data['productos'] != null && data['productos'] is List) {
-      for (var prodData in data['productos']) {
-        final idTambo = int.tryParse(prodData['id_tambo']?.toString() ?? '0') ?? 0;
-        final categoria = _categoriasCache[idTambo] ?? 'Sin categoría';
-        
-        productos.add(Producto(
-          id: int.tryParse(prodData['id']?.toString() ?? '0') ?? 0,
-          idPedido: int.tryParse(prodData['id_pedido']?.toString() ?? '0') ?? 0,
-          idProducto: int.tryParse(prodData['id_producto']?.toString() ?? '0') ?? 0,
-          detalles: prodData['detalles'] ?? prodData['texto_web'] ?? '',
-          cantidad: double.tryParse(prodData['cantidad']?.toString() ?? '0') ?? 0.0,
-          precioUnidad: double.tryParse(prodData['precio_unidad']?.toString() ?? '0') ?? 0.0,
-          iva: double.tryParse(prodData['iva']?.toString() ?? '0') ?? 0.0,
-          subtotal: double.tryParse(prodData['subtotal']?.toString() ?? '0') ?? 0.0,
-          accionCompra: int.tryParse(prodData['accion_compra']?.toString() ?? '0') ?? 0,
-          servido: prodData['servido']?.toString(),
-          referencia: prodData['referencia'] ?? '',
-          textoWeb: prodData['texto_web'] ?? '',
-          idTambo: idTambo,
-          // Campos adicionales para compatibilidad
-          nombre: prodData['detalles'] ?? prodData['texto_web'] ?? '',
-          sku: prodData['referencia'] ?? '',
-          categoria: categoria,
-          precioUnitario: double.tryParse(prodData['precio_unidad']?.toString() ?? '0') ?? 0.0,
-          codigoBarras: prodData['codigo_barras'] ?? '',
-          unidadMedida: 'unidad',
-          estadoPreparacion: 'pendiente',
-        ));
-      }
+  Pedido _mapApiToPedido(Map<String, dynamic> pedidoData) {
+    // Debug específico para el pedido 543
+    final pedidoId =
+        int.tryParse(pedidoData['id_pedido']?.toString() ?? '0') ?? 0;
+    if (pedidoId == 543) {
+      print('🔍 [DEBUG PEDIDO 543] Datos completos del backend:');
+      print('   Estado recibido: "${pedidoData['estado']}"');
+      print('   Estado desc: "${pedidoData['estado_desc']}"');
+      print('   Datos completos: $pedidoData');
     }
 
-    // Mapear resumen
+    final productosData = pedidoData['productos'];
+    final List<Producto> productosMapeados = [];
+    final Map<String, List<Producto>> productosAgrupados = {
+      'CARNICERÍA': [],
+      'CHARCUTERÍA AL CORTE': [],
+      'FRUTERÍA': [],
+      'OTROS': [],
+    };
+
+    if (productosData is Map<String, dynamic>) {
+      productosData.forEach((categoria, productosLista) {
+        // Determinar la categoría final a usar
+        String categoriaFinal =
+            productosAgrupados.containsKey(categoria) ? categoria : 'OTROS';
+
+        // Debug: mostrar qué categorías llegan del JSON
+        print(
+            '🔍 [DEBUG CATEGORIZACIÓN] Categoría del JSON: "$categoria" -> Categoría final: "$categoriaFinal"');
+
+        if (productosLista is List) {
+          for (var prodData in productosLista) {
+            // Usar el mapeo automático de JSON en lugar de mapeo manual
+            if (prodData is Map<String, dynamic>) {
+              try {
+                // Validar y limpiar datos antes del mapeo
+                final datosLimpios = _limpiarDatosProducto(prodData);
+                final producto = Producto.fromJson(datosLimpios);
+
+                // Mantener la agrupación por categoría usando la categoría final calculada
+                productosMapeados.add(producto);
+                productosAgrupados[categoriaFinal]!.add(producto);
+              } catch (e) {
+                print('❌ Error al mapear producto: $e');
+                print('📦 Datos del producto problemático: $prodData');
+                // Continuar con el siguiente producto en lugar de fallar completamente
+                continue;
+              }
+            }
+          }
+        }
+      });
+    }
+
     final resumen = ResumenPedido(
-      subtotal: double.tryParse(data['resumen']?['subtotal']?.toString() ?? '0') ?? 0.0,
-      totalProductos: int.tryParse(data['resumen']?['total_productos']?.toString() ?? '0') ?? 0,
-      totalItems: int.tryParse(data['resumen']?['total_items']?.toString() ?? '0') ?? 0,
-      descuentos: double.tryParse(data['resumen']?['descuentos']?.toString() ?? '0') ?? 0.0,
-      impuestos: double.tryParse(data['resumen']?['impuestos']?.toString() ?? '0') ?? 0.0,
-      gastosEnvio: double.tryParse(data['resumen']?['gastos_envio']?.toString() ?? '0') ?? 0.0,
-      total: double.tryParse(data['resumen']?['total']?.toString() ?? '0') ?? 0.0,
-      // Campos adicionales para compatibilidad
-      subtotalProductos: double.tryParse(data['resumen']?['subtotal']?.toString() ?? '0') ?? 0.0,
-      iva: double.tryParse(data['resumen']?['impuestos']?.toString() ?? '0') ?? 0.0,
-      gastoEnvio: double.tryParse(data['resumen']?['gastos_envio']?.toString() ?? '0') ?? 0.0,
+      subtotal: double.tryParse(
+              pedidoData['resumen']?['subtotal']?.toString() ?? '0') ??
+          0.0,
+      totalProductos: int.tryParse(
+              pedidoData['resumen']?['total_productos']?.toString() ?? '0') ??
+          0,
+      totalItems: int.tryParse(
+              pedidoData['resumen']?['total_items']?.toString() ?? '0') ??
+          0,
+      descuentos: double.tryParse(
+              pedidoData['resumen']?['descuentos']?.toString() ?? '0') ??
+          0.0,
+      impuestos: double.tryParse(
+              pedidoData['resumen']?['impuestos']?.toString() ?? '0') ??
+          0.0,
+      gastosEnvio: double.tryParse(
+              pedidoData['resumen']?['gastos_envio']?.toString() ?? '0') ??
+          0.0,
+      total:
+          double.tryParse(pedidoData['resumen']?['total']?.toString() ?? '0') ??
+              0.0,
+      subtotalProductos: double.tryParse(
+              pedidoData['resumen']?['subtotal']?.toString() ?? '0') ??
+          0.0,
+      iva: double.tryParse(
+              pedidoData['resumen']?['impuestos']?.toString() ?? '0') ??
+          0.0,
+      gastoEnvio: double.tryParse(
+              pedidoData['resumen']?['gastos_envio']?.toString() ?? '0') ??
+          0.0,
       moneda: 'EUR',
     );
 
-    // Determinar el ID del pedido desde diferentes fuentes
-    int pedidoId = 0;
-    if (data['id_pedido'] != null) {
-      pedidoId = int.tryParse(data['id_pedido'].toString()) ?? 0;
-    } else if (productos.isNotEmpty && productos.first.idPedido > 0) {
-      // Si no hay id_pedido en el nivel superior, usar el de los productos
-      pedidoId = productos.first.idPedido;
-    } else if (data['id'] != null) {
-      pedidoId = int.tryParse(data['id'].toString()) ?? 0;
-    }
-
-    final pedido = Pedido(
+    return Pedido(
       id: pedidoId,
-      idEnvio: int.tryParse(data['id_envio']?.toString() ?? '0'),
-      cliente: data['cliente']?.toString() ?? 'Cliente no especificado',
-      estado: data['estado'] ?? 'pendiente',
-      estadoDesc: data['estado_desc'],
-      tipoEntrega: data['tipo_entrega'] ?? 'domicilio',
-      total: resumen.total, // Usar el total del resumen
-      metodoPago: data['metodo_pago'] ?? 'efectivo',
-      observaciones: data['observaciones'],
-      franja: data['franja'],
-      productos: productos,
+      cliente: pedidoData['nombre_cliente'] ?? 'Cliente no especificado',
+      estado:
+          _mapearEstadoDescriptivoAId(pedidoData['estado'] ?? 'desconocido'),
+      tipoEntrega: pedidoData['tipo_entrega'] ?? 'domicilio',
+      total: double.tryParse(pedidoData['total']?.toString() ?? '0.0') ?? 0.0,
+      metodoPago: pedidoData['metodo_pago'] ?? 'No especificado',
+      productos: productosMapeados,
+      productosAgrupados: productosAgrupados,
       resumen: resumen,
-      // Campos adicionales para compatibilidad
-      fechaPedido: data['fecha_pedido'] != null ? DateTime.tryParse(data['fecha_pedido']) : DateTime.now(),
-      fechaEntregaEstimada: data['fecha_entrega'] != null 
-          ? DateTime.tryParse(data['fecha_entrega']) 
+      idEnvio: int.tryParse(pedidoData['id_envio']?.toString() ?? '0'),
+      estadoDesc: pedidoData['estado_desc'] ?? '',
+      observaciones: pedidoData['observaciones'] ?? '',
+      franja: pedidoData['franja'] ?? '',
+      fechaPedido: pedidoData['fecha_pedido'] != null
+          ? DateTime.tryParse(pedidoData['fecha_pedido'])
           : null,
-      franjaHoraria: data['franja'],
-      observacionesGenerales: data['observaciones'],
-      estadoPago: 'pendiente',
+      fechaEntregaEstimada: pedidoData['fecha_entrega_estimada'] != null
+          ? DateTime.tryParse(pedidoData['fecha_entrega_estimada'])
+          : null,
+      franjaHoraria: pedidoData['franja_horaria'] ?? '',
+      clienteObj: pedidoData['cliente'] != null &&
+              pedidoData['cliente'] is Map<String, dynamic>
+          ? Cliente.fromJson(pedidoData['cliente'] as Map<String, dynamic>)
+          : Cliente(
+              id: '0',
+              nombre: pedidoData['cliente']?.toString() ??
+                  pedidoData['nombre_cliente'] ??
+                  'Cliente no especificado',
+              email: '',
+              telefono: '',
+            ),
+      observacionesGenerales: pedidoData['observaciones_generales'] ?? '',
+      estadoPago: pedidoData['estado_pago'] ?? '',
+      repartidor: pedidoData['repartidor'] ?? '',
+      vehiculo: pedidoData['vehiculo'] ?? '',
+      codigoRecogida: pedidoData['codigo_recogida'] ?? '',
+      tiempoEstimadoLlegada: pedidoData['tiempo_estimado_llegada'],
     );
-    
-    print('✅ Pedido mapeado exitosamente: ID=${pedido.id}, Cliente=${pedido.cliente}, Productos=${productos.length}, Total=${resumen.total}€');
-    
-    // Log adicional para debugging
-    if (productos.isNotEmpty) {
-      print('📦 Productos mapeados:');
-      for (var i = 0; i < productos.length && i < 3; i++) {
-        final p = productos[i];
-        print('   - ${p.detalles} (${p.cantidad}x${p.precioUnidad}€)');
-      }
-      if (productos.length > 3) {
-        print('   ... y ${productos.length - 3} productos más');
-      }
-    }
-    return pedido;
   }
 
   // Limpiar filtros
   void limpiarFiltros() {
     _filtroEstado = 'todos';
     _filtroTipoEntrega = 'todos';
+    _filtroFranjaHoraria = 'todos';
     _busqueda = '';
     _aplicarFiltros();
     notifyListeners();
@@ -474,9 +1092,54 @@ class ApiPedidosProvider with ChangeNotifier {
     }).toList();
   }
 
-  // Refrescar datos (alias para refresh)
-  Future<void> refrescar() async {
-    await refresh();
+  // Calcular si un pedido está parcialmente preparado
+  Future<Map<String, dynamic>> calcularProgresoPreparacion(int pedidoId) async {
+    try {
+      final estados =
+          await _persistenceService.obtenerEstadosPreparacion(pedidoId);
+      final pedido = _pedidos.firstWhere((p) => p.id == pedidoId);
+
+      final totalProductos = pedido.productos.length;
+      final productosPreparados = estados.length;
+      final productosServidos = estados.where((e) => e.esDespachado).length;
+      final productosNoDisponibles =
+          estados.where((e) => e.esNoDisponible).length;
+      final productosSustituidos = estados.where((e) => e.esSustituido).length;
+
+      final progreso =
+          totalProductos > 0 ? productosPreparados / totalProductos : 0.0;
+      final estaCompleto = productosPreparados == totalProductos;
+      final estaParcialmentePreparado =
+          productosPreparados > 0 && !estaCompleto;
+
+      return {
+        'totalProductos': totalProductos,
+        'productosPreparados': productosPreparados,
+        'productosServidos': productosServidos,
+        'productosNoDisponibles': productosNoDisponibles,
+        'productosSustituidos': productosSustituidos,
+        'progreso': progreso,
+        'estaCompleto': estaCompleto,
+        'estaParcialmentePreparado': estaParcialmentePreparado,
+      };
+    } catch (e) {
+      return {
+        'totalProductos': 0,
+        'productosPreparados': 0,
+        'productosServidos': 0,
+        'productosNoDisponibles': 0,
+        'productosSustituidos': 0,
+        'progreso': 0.0,
+        'estaCompleto': false,
+        'estaParcialmentePreparado': false,
+      };
+    }
+  }
+
+  // Verificar si un pedido está parcialmente preparado (método rápido)
+  Future<bool> estaPedidoParcialmentePreparado(int pedidoId) async {
+    final progreso = await calcularProgresoPreparacion(pedidoId);
+    return progreso['estaParcialmentePreparado'] as bool;
   }
 
   // Refrescar datos
@@ -484,100 +1147,97 @@ class ApiPedidosProvider with ChangeNotifier {
     await cargarPedidos(refresh: true);
   }
 
-  // Actualizar estado de producto (implementación temporal)
-  Future<bool> actualizarEstadoProducto(
-    int pedidoId,
-    String productoId,
-    String nuevoEstado, {
-    String? codigoBarras,
-    DateTime? fechaEscaneo,
-    String? productoSustitutoNombre,
-    String? productoSustitutoSku,
-    String? observaciones,
+  // NUEVO: Agregar producto a un pedido
+  Future<Pedido?> agregarProductoAPedido({
+    required int pedidoId,
+    required int idProducto,
+    double cantidad = 1.0,
+    double? precioUnitario,
   }) async {
     try {
-      // TODO: Implementar llamada a API cuando esté disponible
-      // Por ahora, actualizar localmente
-      final index = _pedidos.indexWhere((p) => p.id == pedidoId);
-      if (index != -1) {
-        final pedido = _pedidos[index];
-        final productos = List<Producto>.from(pedido.productos);
-        
-        final productoIndex = productos.indexWhere((p) => p.id.toString() == productoId);
-        if (productoIndex != -1) {
-          final producto = productos[productoIndex];
-          
-          // Crear producto actualizado
-          final productoActualizado = Producto(
-            id: producto.id,
-            idPedido: producto.idPedido,
-            idProducto: producto.idProducto,
-            detalles: producto.detalles,
-            cantidad: producto.cantidad,
-            precioUnidad: producto.precioUnidad,
-            iva: producto.iva,
-            subtotal: producto.subtotal,
-            accionCompra: producto.accionCompra,
-            servido: producto.servido,
-            referencia: producto.referencia,
-            textoWeb: producto.textoWeb,
-            idTambo: producto.idTambo,
-            // Campos opcionales
-            nombre: producto.nombre,
-            sku: producto.sku,
-            categoria: producto.categoria,
-            subcategoria: producto.subcategoria,
-            marca: producto.marca,
-            unidadMedida: producto.unidadMedida,
-            precioUnitario: producto.precioUnitario,
-            estadoPreparacion: nuevoEstado,
-            codigoBarras: codigoBarras ?? producto.codigoBarras,
-            observaciones: observaciones ?? producto.observaciones,
-            fechaEscaneo: fechaEscaneo ?? producto.fechaEscaneo,
-            productoSustitutoNombre: productoSustitutoNombre,
-            productoSustitutoSku: productoSustitutoSku,
-          );
-          
-          productos[productoIndex] = productoActualizado;
-          
-          // Crear pedido actualizado
-          final pedidoActualizado = Pedido(
-            id: pedido.id,
-            cliente: pedido.cliente,
-            estado: pedido.estado,
-            tipoEntrega: pedido.tipoEntrega,
-            total: pedido.total,
-            metodoPago: pedido.metodoPago,
-            productos: productos,
-            resumen: pedido.resumen,
-            // Campos opcionales
-            idEnvio: pedido.idEnvio,
-            estadoDesc: pedido.estadoDesc,
-            observaciones: pedido.observaciones,
-            franja: pedido.franja,
-            fechaPedido: pedido.fechaPedido,
-            fechaEntregaEstimada: pedido.fechaEntregaEstimada,
-            franjaHoraria: pedido.franjaHoraria,
-            clienteObj: pedido.clienteObj,
-            observacionesGenerales: pedido.observacionesGenerales,
-            estadoPago: pedido.estadoPago,
-            repartidor: pedido.repartidor,
-            vehiculo: pedido.vehiculo,
-            codigoRecogida: pedido.codigoRecogida,
-            tiempoEstimadoLlegada: pedido.tiempoEstimadoLlegada,
-          );
-          
-          _pedidos[index] = pedidoActualizado;
-          _aplicarFiltros();
-          notifyListeners();
-        }
-      }
-      
-      return true;
-    } catch (e) {
-      _error = 'Error al actualizar producto: $e';
+      await _apiService.addProductoAPedido(
+        pedidoId: pedidoId,
+        idProducto: idProducto,
+        cantidad: cantidad,
+        precioUnitario: precioUnitario,
+      );
+
+      // Refrescar el pedido desde la API para traer productos/resumen actualizados
+      final pedidoActualizado = await obtenerPedidoPorId(pedidoId);
+      _aplicarFiltros();
       notifyListeners();
-      return false;
+      return pedidoActualizado;
+    } catch (e) {
+      _error = 'Error al agregar producto al pedido: $e';
+      notifyListeners();
+      return null;
     }
+  }
+
+  // NUEVO: Limpiar datos de producto para evitar errores de casting
+  Map<String, dynamic> _limpiarDatosProducto(Map<String, dynamic> prodData) {
+    final datosLimpios = Map<String, dynamic>.from(prodData);
+
+    // Asegurar que los campos numéricos requeridos tengan valores válidos
+    datosLimpios['id'] = _asegurarInt(prodData['id']);
+    datosLimpios['idPedido'] =
+        _asegurarInt(prodData['idPedido'] ?? prodData['id_pedido']);
+    datosLimpios['idProducto'] =
+        _asegurarInt(prodData['idProducto'] ?? prodData['id_producto']);
+    datosLimpios['cantidad'] = _asegurarDouble(prodData['cantidad']);
+    datosLimpios['precioUnidad'] =
+        _asegurarDouble(prodData['precioUnidad'] ?? prodData['precio_unidad']);
+    datosLimpios['iva'] = _asegurarDouble(prodData['iva']);
+    datosLimpios['subtotal'] = _asegurarDouble(prodData['subtotal']);
+    datosLimpios['accionCompra'] =
+        _asegurarInt(prodData['accionCompra'] ?? prodData['accion_compra']);
+    datosLimpios['idTambo'] =
+        _asegurarInt(prodData['idTambo'] ?? prodData['id_tambo']);
+
+    // Asegurar que los campos de texto tengan valores válidos
+    datosLimpios['detalles'] = prodData['detalles']?.toString() ?? '';
+    datosLimpios['referencia'] = prodData['referencia']?.toString() ?? '';
+    datosLimpios['textoWeb'] = prodData['textoWeb']?.toString() ??
+        prodData['texto_web']?.toString() ??
+        '';
+
+    // NUEVO: Mapear el campo estado_preparacion del JSON
+    datosLimpios['estadoPreparacion'] = prodData['estado_preparacion']?.toString() ?? 'pendiente';
+    
+    // NUEVO: Mapear otros campos faltantes del JSON
+    datosLimpios['ean'] = prodData['eans']?.toString();
+    datosLimpios['categoriaTamboId'] = _asegurarInt(prodData['categoria_id']);
+    datosLimpios['categoriaNombre'] = prodData['categoria_nombre']?.toString();
+    datosLimpios['categoriaDescripcion'] = prodData['categoria_descripcion']?.toString();
+    datosLimpios['productoSustitutoId'] = prodData['producto_sustituto_id']?.toString();
+    datosLimpios['productoSustitutoNombre'] = prodData['producto_sustituto_nombre']?.toString();
+    datosLimpios['productoSustitutoSku'] = prodData['producto_sustituto_sku']?.toString();
+
+    return datosLimpios;
+  }
+
+  // Métodos auxiliares para asegurar tipos correctos
+  int _asegurarInt(dynamic valor) {
+    if (valor == null) return 0;
+    if (valor is int) return valor;
+    if (valor is double) return valor.toInt();
+    if (valor is String) return int.tryParse(valor) ?? 0;
+    return 0;
+  }
+
+  double _asegurarDouble(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is double) return valor;
+    if (valor is int) return valor.toDouble();
+    if (valor is String) return double.tryParse(valor) ?? 0.0;
+    return 0.0;
+  }
+
+  // NUEVO: Limpiar recursos
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    _limpiarCache();
+    super.dispose();
   }
 }

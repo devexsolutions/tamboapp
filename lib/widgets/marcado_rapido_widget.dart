@@ -233,7 +233,7 @@ class _MarcadoRapidoWidgetState extends State<MarcadoRapidoWidget> {
     
     final success = await widget.provider.actualizarEstadoProducto(
       widget.pedido.id,
-      widget.productoActual!.id.toString(),
+      widget.productoActual!.idProducto.toString(), // Cambiado de id a idProducto
       estado,
       fechaEscaneo: DateTime.now(),
     );

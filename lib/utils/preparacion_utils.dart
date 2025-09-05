@@ -5,7 +5,6 @@ import '../theme/app_theme.dart';
 
 /// Utilidades para optimizar el flujo de preparación de pedidos
 class PreparacionUtils {
-  
   /// Marca múltiples productos como despachados de una vez
   static Future<bool> marcarMultiplesProductos(
     ApiPedidosProvider provider,
@@ -15,7 +14,7 @@ class PreparacionUtils {
     String? observaciones,
   }) async {
     bool todosExitosos = true;
-    
+
     for (String productoId in productosIds) {
       final success = await provider.actualizarEstadoProducto(
         pedidoId,
@@ -26,48 +25,22 @@ class PreparacionUtils {
       );
       if (!success) todosExitosos = false;
     }
-    
+
     return todosExitosos;
   }
-  
-  /// Obtiene productos por categoría con filtros optimizados
-  static List<Producto> obtenerProductosPorCategoria(
-    List<Producto> productos,
-    String? categoria, {
-    String? estadoFiltro,
-    bool soloNoDisponibles = false,
-  }) {
-    return productos.where((producto) {
-      // Filtro por categoría
-      if (categoria != null && producto.categoria != categoria) {
-        return false;
-      }
-      
-      // Filtro por estado
-      if (estadoFiltro != null && producto.estadoPreparacion != estadoFiltro) {
-        return false;
-      }
-      
-      // Filtro solo no disponibles
-      if (soloNoDisponibles && !producto.noEstaDisponible) {
-        return false;
-      }
-      
-      return true;
-    }).toList();
-  }
-  
+
   /// Calcula estadísticas de preparación optimizadas
-  static Map<String, dynamic> calcularEstadisticasPreparacion(List<Producto> productos) {
+  static Map<String, dynamic> calcularEstadisticasPreparacion(
+      List<Producto> productos) {
     final total = productos.length;
     final despachados = productos.where((p) => p.estaDespachado).length;
     final noDisponibles = productos.where((p) => p.noEstaDisponible).length;
     final sustituidos = productos.where((p) => p.estaSustituido).length;
     final pendientes = productos.where((p) => p.estaPendiente).length;
-    
+
     final procesados = despachados + noDisponibles + sustituidos;
     final progreso = total > 0 ? procesados / total : 0.0;
-    
+
     return {
       'total': total,
       'despachados': despachados,
@@ -80,7 +53,7 @@ class PreparacionUtils {
       'parcialmenteServido': procesados == total && noDisponibles > 0,
     };
   }
-  
+
   /// Obtiene el siguiente producto pendiente de forma inteligente
   static Producto? obtenerSiguienteProducto(
     List<Producto> productos, {
@@ -89,65 +62,81 @@ class PreparacionUtils {
   }) {
     // Filtrar productos pendientes
     final pendientes = productos.where((p) => p.estaPendiente).toList();
-    
+  
     if (pendientes.isEmpty) return null;
-    
+  
     // Si hay categoría actual, priorizar productos de la misma categoría
     if (categoriaActual != null) {
-      final pendientesMismaCategoria = pendientes
-          .where((p) => p.categoria == categoriaActual)
-          .toList();
-      
+      final pendientesMismaCategoria = pendientes.where((p) {
+        // Usar directamente la categoría del producto ya que viene de las 4 principales
+        return p.categoria == categoriaActual;
+      }).toList();
+  
       if (pendientesMismaCategoria.isNotEmpty) {
         return pendientesMismaCategoria.first;
       }
     }
-    
+  
     // Si hay producto actual, buscar el siguiente en la lista
     if (productoActual != null) {
-      final indiceActual = pendientes.indexWhere((p) => p.id == productoActual.id);
+      final indiceActual =
+          pendientes.indexWhere((p) => p.id == productoActual.id);
       if (indiceActual >= 0 && indiceActual < pendientes.length - 1) {
         return pendientes[indiceActual + 1];
       }
     }
-    
+  
     // Devolver el primer producto pendiente
     return pendientes.first;
   }
-  
+
   /// Genera sugerencias de productos similares para sustitución
   static List<Producto> obtenerProductosSimilares(
     Producto producto,
     List<Producto> todosLosProductos,
   ) {
-    return todosLosProductos.where((p) {
-      // Misma categoría pero diferente producto
-      if (p.id == producto.id) return false;
-      if (p.categoria != producto.categoria) return false;
-      
-      // Productos disponibles
-      if (!p.estaPendiente) return false;
-      
-      return true;
-    }).take(3).toList(); // Máximo 3 sugerencias
+    return todosLosProductos
+        .where((p) {
+          // Misma categoría pero diferente producto
+          if (p.id == producto.id) return false;
+          if (p.categoria != producto.categoria) return false;
+
+          // Productos disponibles
+          if (!p.estaPendiente) return false;
+
+          return true;
+        })
+        .take(3)
+        .toList(); // Máximo 3 sugerencias
   }
-  
+
+  /// Obtiene productos por categoría padre
+  static List<Producto> obtenerProductosPorCategoria(
+      List<Producto> productos, String categoriaPadre) {
+    return productos.where((producto) {
+      // Usar directamente la categoría del producto ya que viene de las 4 principales
+      return producto.categoria == categoriaPadre;
+    }).toList();
+  }
+
+  // La función _mapearACategoriaPadre ya no es necesaria porque trabajamos directamente
+  // con las 4 categorías principales del JSON (CARNICERÍA, CHARCUTERÍA AL CORTE, FRUTERÍA, OTROS)
+
   /// Valida si un código de barras coincide con un producto
   static bool validarCodigoBarras(String codigo, Producto producto) {
-    if (producto.codigoBarras == null || producto.codigoBarras!.isEmpty) {
-      return false;
+    // Priorizar el nuevo campo 'ean'
+    if (producto.ean != null && producto.ean!.isNotEmpty) {
+      return producto.ean == codigo;
     }
-    
-    // Comparación exacta
-    if (producto.codigoBarras == codigo) return true;
-    
-    // Comparación sin espacios ni guiones
-    final codigoLimpio = codigo.replaceAll(RegExp(r'[\s-]'), '');
-    final codigoProductoLimpio = producto.codigoBarras!.replaceAll(RegExp(r'[\s-]'), '');
-    
-    return codigoLimpio == codigoProductoLimpio;
+
+    // Fallback al campo anterior
+    if (producto.codigoBarras != null && producto.codigoBarras!.isNotEmpty) {
+      return producto.codigoBarras == codigo;
+    }
+
+    return false;
   }
-  
+
   /// Muestra feedback visual optimizado
   static void mostrarFeedback(
     BuildContext context,
@@ -157,7 +146,7 @@ class PreparacionUtils {
   }) {
     Color backgroundColor;
     IconData icono;
-    
+
     switch (tipo) {
       case TipoFeedback.exito:
         backgroundColor = AppTheme.successColor;
@@ -176,7 +165,7 @@ class PreparacionUtils {
         icono = Icons.info;
         break;
     }
-    
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -195,7 +184,7 @@ class PreparacionUtils {
       ),
     );
   }
-  
+
   /// Calcula el tiempo estimado de preparación
   static Duration calcularTiempoEstimado(List<Producto> productos) {
     final pendientes = productos.where((p) => p.estaPendiente).length;
@@ -219,22 +208,22 @@ extension ProductoExtensions on Producto {
     if (detalles.isNotEmpty) return detalles;
     return 'Producto sin nombre';
   }
-  
+
   /// Obtiene el SKU para mostrar
   String get skuParaMostrar {
     if (sku != null && sku!.isNotEmpty) return sku!;
     if (referencia.isNotEmpty) return referencia;
     return 'Sin SKU';
   }
-  
+
   /// Determina si el producto necesita atención especial
   bool get necesitaAtencion {
     // Productos con observaciones o características especiales
     return (observaciones != null && observaciones!.isNotEmpty) ||
-           (caracteristicas != null && caracteristicas!.isNotEmpty) ||
-           (fechaCaducidad != null);
+        (caracteristicas != null && caracteristicas!.isNotEmpty) ||
+        (fechaCaducidad != null);
   }
-  
+
   /// Obtiene el color del estado para la UI
   Color get colorEstado {
     if (estaDespachado) return AppTheme.successColor;
