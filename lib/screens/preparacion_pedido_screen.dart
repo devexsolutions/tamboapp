@@ -18,6 +18,7 @@ import 'diagnostico_permisos_screen.dart';
 import '../services/preparacion_persistence_service.dart';
 import '../models/preparacion_estado.dart';
 import '../services/barcode_listener_service.dart';
+import '../widgets/bultos_modal_widget.dart';
 
 class PreparacionPedidoScreen extends StatefulWidget {
   final int pedidoId;
@@ -41,7 +42,7 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   bool _mostrarEscaner = false;
   String? _categoriaFiltrada;
   Producto? _productoActual;
-  bool _modoOptimizado = true;
+  bool _modoOptimizado = false; // Cambiado de true a false
   final PageController _pageController = PageController();
   late PreparacionPersistenceService _persistenceService;
   Map<String, PreparacionEstado> _estadosPreparacion = {};
@@ -266,6 +267,24 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     setState(() {});
   }
 
+  Future<void> _recargarPedido() async {
+    try {
+      final provider = Provider.of<ApiPedidosProvider>(context, listen: false);
+      // Usar obtenerPedidoPorId en lugar de getPedidoById
+      final pedidoActualizado = await provider.obtenerPedidoPorId(widget.pedidoId);
+  
+      if (pedidoActualizado != null) {
+        // No necesitamos actualizar widget.pedido ya que el Consumer
+        // se encargará de reflejar los cambios automáticamente
+        setState(() {
+          // Forzar reconstrucción del widget
+        });
+      }
+    } catch (e) {
+      print('Error al recargar pedido: $e');
+    }
+  }
+
   void _procesarCodigoEscaneado(
     BuildContext context,
     ApiPedidosProvider provider,
@@ -357,18 +376,25 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   Future<void> _completarPreparacion(
       BuildContext context, ApiPedidosProvider provider, Pedido pedido) async {
     try {
-      // CORREGIDO: Cambiar 'preparado' por 'listo_recogida' (estado válido)
-      await provider.actualizarEstadoPedido(widget.pedidoId, 'listo_recogida');
-      if (mounted) {
-        setState(() {}); // Forzar reconstrucción para reflejar el nuevo estado
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pedido completado exitosamente'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        //Navigator.of(context).pop();
+      // Primero mostrar el modal de bultos
+      final bultosGuardados = await BultosModalWidget.mostrar(context, pedido);
+
+      if (bultosGuardados == true) {
+        // Solo completar si se guardaron los bultos exitosamente
+        await provider.actualizarEstadoPedido(
+            widget.pedidoId, 'listo_recogida');
+        if (mounted) {
+          setState(
+              () {}); // Forzar reconstrucción para reflejar el nuevo estado
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Pedido completado exitosamente'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
       }
+      // Si no se guardaron los bultos (usuario canceló), no completar la preparación
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -438,22 +464,29 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Preparar ${pedido.id}'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Volver al listado de pedidos',
+          onPressed: () {
+            // Usar GoRouter para navegar al home
+            context.go('/');
+          },
+        ),
         actions: [
-          // Botón para volver al listado de pedidos
-          IconButton(
-            icon: const Icon(Icons.list_alt),
-            tooltip: 'Volver al listado de pedidos',
-            onPressed: () {
-              // Usar GoRouter para navegar al home
-              context.go('/');
-            },
-          ),
           // Nuevo: Añadir producto al pedido
           IconButton(
             icon: const Icon(Icons.add_shopping_cart),
             tooltip: 'Añadir producto',
             onPressed: () => _mostrarDialogoAgregarProducto(context, pedido.id),
           ),
+          // Nuevo: Modal de bultos
+          IconButton(
+            icon: const Icon(Icons.inventory_2),
+            tooltip: 'Gestionar bultos',
+            onPressed: () => _mostrarModalBultos(context, pedido),
+          ),
+          // COMENTADO: Botón de cambiar modo
+          /*
           IconButton(
             icon: Icon(_modoOptimizado ? Icons.speed : Icons.view_list),
             tooltip: _modoOptimizado ? 'Modo Clásico' : 'Modo Optimizado',
@@ -471,6 +504,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
               );
             },
           ),
+          */
+          // COMENTADO: Botón de diagnóstico de permisos
+          /*
           IconButton(
             icon: const Icon(Icons.help_outline),
             onPressed: () {
@@ -482,6 +518,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
               );
             },
           ),
+          */
+          // COMENTADO: Botón del scanner
+          /*
           IconButton(
             icon: Icon(_mostrarEscaner ? Icons.list : Icons.qr_code_scanner),
             onPressed: () async {
@@ -496,6 +535,7 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
               });
             },
           ),
+          */
         ],
       ),
       body: SingleChildScrollView(
@@ -728,14 +768,15 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                                 itemBuilder: (c, i) {
                                   final p = resultados[i];
                                   // Usar el mismo campo para ambas operaciones
-                                  final pidRaw = p['id_producto']; // Cambiar de p['id'] a p['id_producto']
+                                  final pidRaw = p[
+                                      'id_producto']; // Cambiar de p['id'] a p['id_producto']
                                   final pid = pidRaw is int
                                       ? pidRaw
                                       : int.tryParse('$pidRaw');
                                   final seleccionado = seleccionadoId != null &&
                                       pid != null &&
                                       seleccionadoId == pid;
-                                  
+
                                   return Container(
                                     margin: EdgeInsets.only(
                                       bottom: 8,
@@ -744,24 +785,32 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                                     ),
                                     decoration: seleccionado
                                         ? BoxDecoration(
-                                            borderRadius: BorderRadius.circular(12),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
                                             border: Border.all(
-                                              color: Theme.of(context).primaryColor,
+                                              color: Theme.of(context)
+                                                  .primaryColor,
                                               width: 2,
                                             ),
-                                            color: Theme.of(context).primaryColor.withOpacity(0.1),
+                                            color: Theme.of(context)
+                                                .primaryColor
+                                                .withOpacity(0.1),
                                             boxShadow: [
                                               BoxShadow(
-                                                color: Theme.of(context).primaryColor.withOpacity(0.3),
+                                                color: Theme.of(context)
+                                                    .primaryColor
+                                                    .withOpacity(0.3),
                                                 blurRadius: 8,
                                                 offset: const Offset(0, 2),
                                               ),
                                             ],
                                           )
                                         : BoxDecoration(
-                                            borderRadius: BorderRadius.circular(8),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
                                             border: Border.all(
-                                              color: Colors.grey.withOpacity(0.3),
+                                              color:
+                                                  Colors.grey.withOpacity(0.3),
                                               width: 1,
                                             ),
                                           ),
@@ -770,31 +819,41 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
                                       title: Text(
                                         '${p['texto_web'] ?? ''}',
                                         style: TextStyle(
-                                          fontWeight: seleccionado ? FontWeight.bold : FontWeight.normal,
-                                          color: seleccionado ? Theme.of(context).primaryColor : null,
+                                          fontWeight: seleccionado
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          color: seleccionado
+                                              ? Theme.of(context).primaryColor
+                                              : null,
                                         ),
                                       ),
                                       subtitle: Text(
                                         'Código: ${p['codigo_barras'] ?? p['referencia'] ?? '-'} • ID: ${p['id_producto']}',
                                         style: TextStyle(
-                                          color: seleccionado 
-                                              ? Theme.of(context).primaryColor.withOpacity(0.8)
+                                          color: seleccionado
+                                              ? Theme.of(context)
+                                                  .primaryColor
+                                                  .withOpacity(0.8)
                                               : Colors.grey[600],
                                         ),
                                       ),
                                       trailing: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 4),
                                         decoration: BoxDecoration(
-                                          color: seleccionado 
+                                          color: seleccionado
                                               ? Theme.of(context).primaryColor
                                               : Colors.grey.withOpacity(0.2),
-                                          borderRadius: BorderRadius.circular(12),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
                                         ),
                                         child: Text(
                                           '€${p['precio'] ?? '0.00'}',
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
-                                            color: seleccionado ? Colors.white : Colors.black87,
+                                            color: seleccionado
+                                                ? Colors.white
+                                                : Colors.black87,
                                           ),
                                         ),
                                       ),
@@ -893,5 +952,29 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
         });
       },
     );
+  }
+
+  Future<void> _mostrarModalBultos(BuildContext context, Pedido pedido) async {
+    try {
+      final resultado = await BultosModalWidget.mostrar(context, pedido);
+      if (resultado == true) {
+        // Recargar el pedido desde el backend para obtener los datos actualizados
+        await _recargarPedido();
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Bultos actualizados correctamente'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al actualizar bultos: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 }

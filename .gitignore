@@ -6,7 +6,8 @@
 .pub-cache/
 .pub/
 build/
-
+classes/
+controllers/
 # IDE
 .idea/
 .vscode/

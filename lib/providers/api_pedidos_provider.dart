@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'dart:async'; // NUEVO: Para Timer
+import 'dart:convert';
 import '../models/pedido.dart';
 import '../models/preparacion_estado.dart';
 import '../services/api_service.dart';
@@ -86,7 +87,7 @@ class ApiPedidosProvider with ChangeNotifier {
     }
 
     try {
-      print('📦 Cargando categorías desde API...');
+      // print('📦 Cargando categorías desde API...');
       final response = await _apiService.getCategorias();
 
       if (response['success'] == true && response['data'] != null) {
@@ -99,7 +100,7 @@ class ApiPedidosProvider with ChangeNotifier {
         }
 
         _categoriasLoaded = true;
-        print('✅ Categorías cargadas: ${_categoriasCache.length} categorías');
+        //   print('✅ Categorías cargadas: ${_categoriasCache.length} categorías');
 
         // Log de algunas categorías para debug
         var count = 0;
@@ -306,12 +307,15 @@ class ApiPedidosProvider with ChangeNotifier {
     // Evitar múltiples cargas simultáneas
     if (_isLoading && !refresh) return;
 
-    _isLoading = refresh;
+    _isLoading = true; // CORREGIDO: Siempre activar loading al inicio
     _isLoadingMore = !refresh;
     _error = null;
     notifyListeners();
 
     try {
+      // NUEVO: Añadir delay mínimo para que se vea el loading
+      await Future.delayed(const Duration(milliseconds: 500));
+
       // Cargar categorías primero
       await _cargarCategorias();
 
@@ -325,10 +329,10 @@ class ApiPedidosProvider with ChangeNotifier {
       final pagination = response['pagination'] ?? {};
 
       // Convertir datos de API a modelos Pedido
-      print('📊 Tipo de pedidosData: ${pedidosData.runtimeType}');
+      //print('📊 Tipo de pedidosData: ${pedidosData.runtimeType}');
       if (pedidosData.isNotEmpty) {
-        print('📊 Tipo del primer elemento: ${pedidosData.first.runtimeType}');
-        print('📊 Contenido del primer elemento: ${pedidosData.first}');
+        //  print('📊 Tipo del primer elemento: ${pedidosData.first.runtimeType}');
+        //  print('📊 Contenido del primer elemento: ${pedidosData.first}');
       }
 
       final nuevosPedidos = <Pedido>[];
@@ -435,35 +439,7 @@ class ApiPedidosProvider with ChangeNotifier {
   // Obtener pedido por ID
   Future<Pedido?> obtenerPedidoPorId(int id) async {
     try {
-      print('🔍 Obteniendo pedido con ID: $id');
       final response = await _apiService.getPedidoById(id);
-      print('📦 Datos recibidos de la API: $response');
-      print('📦 Tipo de respuesta: ${response.runtimeType}');
-      print('📦 Claves de la respuesta: ${response.keys.toList()}');
-
-      // LOG ESPECÍFICO PARA PEDIDO 713
-      if (id == 713) {
-        print('🚨 [PEDIDO 713] Análisis detallado:');
-        print('🚨 [PEDIDO 713] Respuesta completa: ${response.toString()}');
-        if (response.containsKey('productos')) {
-          print(
-              '🚨 [PEDIDO 713] Campo productos existe: ${response['productos']}');
-          print(
-              '🚨 [PEDIDO 713] Tipo de productos: ${response['productos'].runtimeType}');
-          if (response['productos'] is List) {
-            print(
-                '🚨 [PEDIDO 713] Cantidad de productos en lista: ${(response['productos'] as List).length}');
-          }
-        }
-        if (response.containsKey('resumen')) {
-          print('🚨 [PEDIDO 713] Resumen: ${response['resumen']}');
-          if (response['resumen'] != null &&
-              response['resumen']['total_productos'] != null) {
-            print(
-                '🚨 [PEDIDO 713] Total productos en resumen: ${response['resumen']['total_productos']}');
-          }
-        }
-      }
 
       if (response.isEmpty) {
         print('❌ No se recibieron datos de la API');
@@ -475,7 +451,6 @@ class ApiPedidosProvider with ChangeNotifier {
 
       if (response.containsKey('data') && response['data'] is List) {
         // Formato con array en 'data'
-        print('📋 Formato detectado: Array en data');
         final data = response['data'] as List;
         if (data.isEmpty) {
           print('❌ No se encontró el pedido con ID: $id');
@@ -484,15 +459,12 @@ class ApiPedidosProvider with ChangeNotifier {
         pedidoData = data[0];
       } else if (response.containsKey('data') && response['data'] is Map) {
         // Formato con objeto en 'data'
-        print('📋 Formato detectado: Objeto en data');
         pedidoData = response['data'] as Map<String, dynamic>;
       } else if (response.containsKey('id_pedido')) {
         // Formato directo del pedido
-        print('📋 Formato detectado: Pedido directo');
         pedidoData = response;
       } else if (response.containsKey('id')) {
         // Formato con 'id' en lugar de 'id_pedido'
-        print('📋 Formato detectado: Pedido con id');
         pedidoData = Map<String, dynamic>.from(response);
         // Convertir 'id' a 'id_pedido' si es necesario
         if (!pedidoData.containsKey('id_pedido') &&
@@ -501,7 +473,6 @@ class ApiPedidosProvider with ChangeNotifier {
         }
       } else if (response.containsKey('id_envio')) {
         // Formato de información de envío - preservar productos y resumen originales
-        print('📋 Formato detectado: Información de envío');
         pedidoData = {
           'id_pedido': id,
           'id_envio': response['id_envio'],
@@ -525,11 +496,6 @@ class ApiPedidosProvider with ChangeNotifier {
                 'total': 0.0
               }
         };
-
-        print(
-            '📦 Productos preservados: ${(response['productos'] as List?)?.length ?? 0}');
-        print(
-            '📦 Resumen preservado: ${response['resumen'] != null ? 'Sí' : 'No'}');
       } else {
         print('❌ Formato de respuesta no reconocido para pedido ID: $id');
         print('📦 Estructura de respuesta: ${response.toString()}');
@@ -539,18 +505,9 @@ class ApiPedidosProvider with ChangeNotifier {
       // Validar que el pedido tenga productos
       if (pedidoData['productos'] == null ||
           (pedidoData['productos'] is List &&
-              (pedidoData['productos'] as List).isEmpty)) {
-        print(
-            '⚠️ ADVERTENCIA: Pedido $id no tiene productos en la respuesta de la API');
-        print('📋 Estructura completa: ${pedidoData.toString()}');
-      }
+              (pedidoData['productos'] as List).isEmpty)) {}
 
-      print('📋 Datos del pedido a mapear: $pedidoData');
-      print('🔍 [DEBUG] ID del pedido antes de mapear: $id');
-      print('🔍 [DEBUG] ID en pedidoData: ${pedidoData['id_pedido']}');
       final pedido = _mapApiToPedido(pedidoData);
-      print('🔍 [DEBUG] ID del pedido después de mapear: ${pedido.id}');
-      print('✅ Pedido mapeado exitosamente: ${pedido.id} - ${pedido.cliente}');
 
       // CORREGIDO: Actualizar ambas listas para mantener sincronización
       final idx = _pedidos.indexWhere((p) => p.id == pedido.id);
@@ -717,11 +674,11 @@ class ApiPedidosProvider with ChangeNotifier {
     String? observaciones,
   }) async {
     try {
-      print('🔄 [PROVIDER] Iniciando sustitución...');
+      /*  print('🔄 [PROVIDER] Iniciando sustitución...');
       print('   - Pedido ID: $pedidoId');
       print('   - Producto ID: $productoId');
       print('   - Producto sustituto ID: $idProductoSustituto');
-      print('   - Cantidad: $cantidad');
+      print('   - Cantidad: $cantidad');*/
 
       final response = await _apiService.sustituirProducto(
         pedidoId: pedidoId,
@@ -730,11 +687,6 @@ class ApiPedidosProvider with ChangeNotifier {
         cantidad: cantidad,
         observaciones: observaciones,
       );
-
-      print('📥 [PROVIDER] Respuesta del backend:');
-      print('   - Response completo: $response');
-      print("   - Success: ${response['success']}");
-      print("   - Message: ${response['message'] ?? 'Sin mensaje'}");
 
       if (response['success'] == true) {
         print('✅ [PROVIDER] Sustitución exitosa, actualizando pedido...');
@@ -938,7 +890,7 @@ class ApiPedidosProvider with ChangeNotifier {
     // Debug específico para el pedido 543
     final pedidoId =
         int.tryParse(pedidoData['id_pedido']?.toString() ?? '0') ?? 0;
-    if (pedidoId == 543) {
+    if (pedidoId == 8379) {
       print('🔍 [DEBUG PEDIDO 543] Datos completos del backend:');
       print('   Estado recibido: "${pedidoData['estado']}"');
       print('   Estado desc: "${pedidoData['estado_desc']}"');
@@ -961,14 +913,15 @@ class ApiPedidosProvider with ChangeNotifier {
             productosAgrupados.containsKey(categoria) ? categoria : 'OTROS';
 
         // Debug: mostrar qué categorías llegan del JSON
-        print(
-            '🔍 [DEBUG CATEGORIZACIÓN] Categoría del JSON: "$categoria" -> Categoría final: "$categoriaFinal"');
+        // print(            '🔍 [DEBUG CATEGORIZACIÓN] Categoría del JSON: "$categoria" -> Categoría final: "$categoriaFinal"');
 
         if (productosLista is List) {
           for (var prodData in productosLista) {
             // Usar el mapeo automático de JSON en lugar de mapeo manual
             if (prodData is Map<String, dynamic>) {
               try {
+                // IMPORTANTE: Agregar la categoría al producto antes del mapeo
+                prodData['categoria'] = categoriaFinal;
                 // Validar y limpiar datos antes del mapeo
                 final datosLimpios = _limpiarDatosProducto(prodData);
                 final producto = Producto.fromJson(datosLimpios);
@@ -1022,6 +975,10 @@ class ApiPedidosProvider with ChangeNotifier {
       moneda: 'EUR',
     );
 
+    // Debug: log raw observaciones_bultos before decoding
+    print(
+        '🔍 [DEBUG MAPEO] observaciones_bultos raw: ${pedidoData['observaciones_bultos']}');
+
     return Pedido(
       id: pedidoId,
       cliente: pedidoData['nombre_cliente'] ?? 'Cliente no especificado',
@@ -1044,18 +1001,34 @@ class ApiPedidosProvider with ChangeNotifier {
           ? DateTime.tryParse(pedidoData['fecha_entrega_estimada'])
           : null,
       franjaHoraria: pedidoData['franja_horaria'] ?? '',
-      clienteObj: pedidoData['cliente'] != null &&
-              pedidoData['cliente'] is Map<String, dynamic>
-          ? Cliente.fromJson(pedidoData['cliente'] as Map<String, dynamic>)
-          : Cliente(
-              id: '0',
-              nombre: pedidoData['cliente']?.toString() ??
-                  pedidoData['nombre_cliente'] ??
-                  'Cliente no especificado',
-              email: '',
-              telefono: '',
-            ),
+      clienteObj: (() {
+        // LOGS DE DEPURACIÓN TEMPORAL (puedes remover después)
+        // print('🔍 [DEBUG] Campo cliente_id: ${pedidoData['cliente_id']}');
+        //print(       '🔍 [DEBUG] Campo cliente_nombre: ${pedidoData['cliente_nombre']}');
+        // print(           '🔍 [DEBUG] Campo cliente_apellidos: ${pedidoData['cliente_apellidos']}');
+
+        if (pedidoData['cliente'] != null &&
+            pedidoData['cliente'] is Map<String, dynamic>) {
+          return Cliente.fromJson(
+              pedidoData['cliente'] as Map<String, dynamic>);
+        } else {
+          // Usar los nuevos nombres de campos con alias
+          return Cliente(
+            id: pedidoData['cliente_id']?.toString() ??
+                pedidoData['id_cliente']?.toString() ??
+                '0',
+            nombre: (pedidoData['cliente_nombre'] != null &&
+                    pedidoData['cliente_apellidos'] != null)
+                ? '${pedidoData['cliente_nombre']} ${pedidoData['cliente_apellidos']}'
+                : pedidoData['nombre_cliente'] ?? 'Cliente no especificado',
+            email: pedidoData['cliente_email'] ?? '',
+            telefono: pedidoData['cliente_telefono'] ?? '',
+          );
+        }
+      })(),
       observacionesGenerales: pedidoData['observaciones_generales'] ?? '',
+      observacionesBultos:
+          _decodificarObservacionesBultos(pedidoData['observaciones_bultos']),
       estadoPago: pedidoData['estado_pago'] ?? '',
       repartidor: pedidoData['repartidor'] ?? '',
       vehiculo: pedidoData['vehiculo'] ?? '',
@@ -1202,16 +1175,24 @@ class ApiPedidosProvider with ChangeNotifier {
         '';
 
     // NUEVO: Mapear el campo estado_preparacion del JSON
-    datosLimpios['estadoPreparacion'] = prodData['estado_preparacion']?.toString() ?? 'pendiente';
-    
+    datosLimpios['estadoPreparacion'] =
+        prodData['estado_preparacion']?.toString() ?? 'pendiente';
+
     // NUEVO: Mapear otros campos faltantes del JSON
     datosLimpios['ean'] = prodData['eans']?.toString();
     datosLimpios['categoriaTamboId'] = _asegurarInt(prodData['categoria_id']);
     datosLimpios['categoriaNombre'] = prodData['categoria_nombre']?.toString();
-    datosLimpios['categoriaDescripcion'] = prodData['categoria_descripcion']?.toString();
-    datosLimpios['productoSustitutoId'] = prodData['producto_sustituto_id']?.toString();
-    datosLimpios['productoSustitutoNombre'] = prodData['producto_sustituto_nombre']?.toString();
-    datosLimpios['productoSustitutoSku'] = prodData['producto_sustituto_sku']?.toString();
+    datosLimpios['categoriaDescripcion'] =
+        prodData['categoria_descripcion']?.toString();
+    datosLimpios['categoria'] = prodData['categoria']?.toString();
+    datosLimpios['productoSustitutoId'] =
+        prodData['producto_sustituto_id']?.toString();
+    datosLimpios['productoSustitutoNombre'] =
+        prodData['producto_sustituto_nombre']?.toString();
+    datosLimpios['productoSustitutoSku'] =
+        prodData['producto_sustituto_sku']?.toString();
+    datosLimpios['productoSustitutoPrecio'] =
+        prodData['producto_sustituto_precio']?.toString();
 
     return datosLimpios;
   }
@@ -1231,6 +1212,107 @@ class ApiPedidosProvider with ChangeNotifier {
     if (valor is int) return valor.toDouble();
     if (valor is String) return double.tryParse(valor) ?? 0.0;
     return 0.0;
+  }
+
+  // Helper: Convertir JSON de bultos a formato texto legible
+  String _convertirBultosATexto(Map<String, dynamic> bultosJson) {
+    final seco = bultosJson['seco'] ?? 0;
+    final refrigerado = bultosJson['refrigerado'] ?? 0;
+    final congelado = bultosJson['congelado'] ?? 0;
+    final otro = bultosJson['otro'] ?? 0;
+    final total = seco + refrigerado + congelado + otro;
+
+    return 'Seco: $seco\nRefrigerado: $refrigerado\nCongelado: $congelado\nOtros: $otro\nTotal Bultos: $total';
+  }
+
+  // Helper: Decodificar observaciones de bultos validando JSON y manejando doble codificación
+  String? _decodificarObservacionesBultos(dynamic observacionesBultos) {
+    print('🔍 [DEBUG BULTOS PROVIDER] Input: $observacionesBultos');
+    print(
+        '🔍 [DEBUG BULTOS PROVIDER] Type: ${observacionesBultos.runtimeType}');
+
+    if (observacionesBultos == null || observacionesBultos.toString().isEmpty) {
+      print('🔍 [DEBUG BULTOS PROVIDER] Returning null - empty or null input');
+      return null;
+    }
+
+    try {
+      String rawData = observacionesBultos.toString();
+      print('🔍 [DEBUG BULTOS PROVIDER] Raw data: $rawData');
+
+      // Si ya está en formato texto legible, devolverlo directamente
+      if (rawData.contains('Seco:') && rawData.contains('Total Bultos:')) {
+        print(
+            '🔍 [DEBUG BULTOS PROVIDER] Already in text format, returning as is');
+        return rawData;
+      }
+
+      // Si está doblemente codificado (empieza y termina con comillas)
+      if (rawData.startsWith('"') && rawData.endsWith('"')) {
+        print(
+            '🔍 [DEBUG BULTOS PROVIDER] Detected double encoding, decoding...');
+        // Primer decode: convierte el string JSON escapado a string normal
+        rawData = json.decode(rawData);
+        print('🔍 [DEBUG BULTOS PROVIDER] After first decode: $rawData');
+      }
+
+      // Intentar decodificar como JSON y convertir a formato texto
+      final bultosJson = json.decode(rawData) as Map<String, dynamic>;
+      print(
+          '🔍 [DEBUG BULTOS PROVIDER] JSON decoded successfully: $bultosJson');
+
+      final textoLegible = _convertirBultosATexto(bultosJson);
+      print(
+          '🔍 [DEBUG BULTOS PROVIDER] Converted to text format: $textoLegible');
+
+      return textoLegible;
+    } catch (e) {
+      print(
+          '🔍 [DEBUG BULTOS PROVIDER] Error al decodificar observaciones_bultos: $e');
+      return null;
+    }
+  }
+
+  bool _esBase64(String s) {
+    if (s.isEmpty || s.length % 4 != 0) return false;
+    final reg = RegExp(r'^[A-Za-z0-9+/=]+$');
+    return reg.hasMatch(s);
+  }
+
+  // NUEVO: Método para actualizar observaciones de bultos
+  Future<Object> actualizarObservacionesBultos(
+      int pedidoId, String observacionesBultos) async {
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      final success = await _apiService.actualizarObservacionesBultos(
+        pedidoId,
+        observacionesBultos,
+      );
+
+      if (success == true) {
+        // Recargar el pedido desde la API para reflejar los cambios
+        await obtenerPedidoPorId(pedidoId);
+        _aplicarFiltros();
+      }
+
+      _isLoading = false;
+      notifyListeners();
+      return success;
+    } catch (e) {
+      _error = 'Error al actualizar observaciones de bultos: $e';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Método para establecer manualmente el estado de loading
+  void setLoading(bool loading) {
+    _isLoading = loading;
+    notifyListeners();
   }
 
   // NUEVO: Limpiar recursos

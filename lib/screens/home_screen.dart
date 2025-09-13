@@ -6,6 +6,7 @@ import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../widgets/pedido_card.dart';
 import '../widgets/filtros_widget.dart';
+import '../widgets/loading_widget.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,11 +32,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _cargarPedidos() {
-    context.read<ApiPedidosProvider>().cargarPedidos();
+    final provider = context.read<ApiPedidosProvider>();
+    // CORREGIDO: No llamar setLoading manualmente, el provider lo maneja
+    provider.cargarPedidos(refresh: true);
   }
 
   void _refrescarPedidos() {
-    context.read<ApiPedidosProvider>().cargarPedidos();
+    context.read<ApiPedidosProvider>().cargarPedidos(refresh: true);  // CORREGIDO: Añadir refresh: true
   }
 
   // Mover método de la clase anidada a la principal
@@ -171,15 +174,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     print(
         '📊 [DEBUG] Total de pedidos disponibles: ${provider.pedidos.length}');
 
+    // MEJORADO: Mostrar todos los estados disponibles para debugging
+    final estadosUnicos = provider.pedidos.map((p) => p.estado).toSet().toList();
+    print('📋 [DEBUG] Estados únicos en la base de datos: $estadosUnicos');
+
     final pedidosPreparados = provider.pedidos.where((pedido) {
-      // Estado preparado/servido: 2, listo_recogida, preparado
-      final esPreparado = pedido.estado == '2' ||
-          pedido.estado == 'listo_recogida' ||
-          pedido.estado == 'preparado';
+      // CORREGIDO: Solo mostrar pedidos con estado = '2' (Servido/Preparado)
+      final esPreparado = pedido.estado == '2';
 
       if (esPreparado) {
         print(
-            '✅ [DEBUG] Pedido preparado encontrado: ID=${pedido.id}, Estado=${pedido.estado}, Cliente=${pedido.cliente}');
+            '✅ [DEBUG] Pedido preparado encontrado: ID=${pedido.id}, Estado="${pedido.estado}", Cliente=${pedido.cliente}');
       }
 
       return esPreparado;
@@ -193,11 +198,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return pedidosPreparados;
   }
 
-  // Método para obtener pedidos preparando
-  // Eliminar este método que no se usa y tiene estado incorrecto
-  // List<Pedido> _obtenerPedidosPreparando(ApiPedidosProvider provider) {
-  //   return provider.pedidos.where((pedido) => pedido.estado == '7').toList();
-  // }
+  // Método para obtener pedidos preparando (en proceso)
+  List<Pedido> _obtenerPedidosPreparando(ApiPedidosProvider provider) {
+    print('🔍 [DEBUG] Obteniendo pedidos preparando...');
+    print(
+        '📊 [DEBUG] Total de pedidos disponibles: ${provider.pedidos.length}');
+
+    final pedidosPreparando = provider.pedidos.where((pedido) {
+      // Si quieres separar "preparando" de "preparados", podrías usar otro estado
+      // Por ahora, devuelvo lista vacía ya que pareces usar solo "Pendientes" y "Preparados"
+      return false;
+    }).toList();
+
+    print(
+        '📋 [DEBUG] Total pedidos preparando encontrados: ${pedidosPreparando.length}');
+
+    return pedidosPreparando;
+  }
 
   Widget _buildContent({
     required bool isLoading,
@@ -209,9 +226,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     required Function(String) onSearch,
     required ApiPedidosProvider provider,
   }) {
+    print('🔄 [DEBUG] isLoading: $isLoading, pedidos count: ${provider.pedidos.length}'); // Log mejorado
+    
     if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
+      print('🎯 [DEBUG] Mostrando LoadingWidget'); // Log adicional
+      return const LoadingWidget(
+        message: 'Cargando pedidos...',
+        size: 120.0,
       );
     }
 

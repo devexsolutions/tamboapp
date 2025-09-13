@@ -361,7 +361,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.local_shipping),
               title: Text(pedido.tipoEntregaTexto),
-              subtitle: Text('Franja: ${pedido.franjaHoraria}'),
+              subtitle: Text('Franja: ${pedido.franja ?? 'No especificada'}'),
             ),
             if (pedido.repartidor != null)
               ListTile(

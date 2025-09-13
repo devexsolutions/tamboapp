@@ -63,13 +63,15 @@ class PedidoDetailScreen extends StatelessWidget {
                   IconButton(
                     tooltip: 'Añadir producto',
                     icon: const Icon(Icons.add_shopping_cart),
-                    onPressed: () => _mostrarDialogoAgregarProducto(context, pedido.id),
+                    onPressed: () =>
+                        _mostrarDialogoAgregarProducto(context, pedido.id),
                   ),
                   PopupMenuButton<String>(
                     onSelected: (value) {
                       switch (value) {
                         case 'cambiar_estado':
-                          _mostrarDialogoCambiarEstado(context, pedido, provider);
+                          _mostrarDialogoCambiarEstado(
+                              context, pedido, provider);
                           break;
                         case 'contactar_cliente':
                           _contactarCliente(context, pedido);
@@ -118,6 +120,9 @@ class PedidoDetailScreen extends StatelessWidget {
                     _buildEntregaCard(context, pedido),
                     const SizedBox(height: 16),
 
+                    const SizedBox(height: 16),
+                    _buildBultosCard(context, pedido),
+
                     // Productos
                     _buildProductosCard(context, pedido),
                     const SizedBox(height: 16),
@@ -129,6 +134,66 @@ class PedidoDetailScreen extends StatelessWidget {
                     // Observaciones
                     if (pedido.observacionesGenerales != null)
                       _buildObservacionesCard(context, pedido),
+
+                    // DEBUG: Verificar valores para card de bultos
+                    (() {
+                      print(
+                          '🔍 [DEBUG CARD BULTOS] Estado del pedido: "${pedido.estado}"');
+                      print(
+                          '🔍 [DEBUG CARD BULTOS] observacionesBultos: ${pedido.observacionesBultos}');
+                      print(
+                          '🔍 [DEBUG CARD BULTOS] observacionesBultos != null: ${pedido.observacionesBultos != null}');
+                      print(
+                          '🔍 [DEBUG CARD BULTOS] observacionesBultos!.isNotEmpty: ${pedido.observacionesBultos != null ? pedido.observacionesBultos!.isNotEmpty : 'N/A'}');
+                      print(
+                          '🔍 [DEBUG CARD BULTOS] Condición completa: ${pedido.estado == '2' && pedido.observacionesBultos != null && pedido.observacionesBultos!.isNotEmpty}');
+
+                      // DEBUG ESPECÍFICO: Solo para pedidos que NO sean 8369
+                      if (pedido.id.toString() != '8369') {
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] Pedido ${pedido.id} - NO es 8369');
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] Estado: "${pedido.estado}" (tipo: ${pedido.estado.runtimeType})');
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] Estado == "2": ${pedido.estado == '2'}');
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] Estado == 2: ${pedido.estado == 2}');
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] observacionesBultos valor: "${pedido.observacionesBultos}"');
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] observacionesBultos tipo: ${pedido.observacionesBultos.runtimeType}');
+                        print(
+                            '🚨 [DEBUG DISCRIMINADO] observacionesBultos length: ${pedido.observacionesBultos?.length ?? 'null'}');
+
+                        // Verificar si el estado es numérico
+                        if (pedido.estado is int) {
+                          print(
+                              '🚨 [DEBUG DISCRIMINADO] Estado es int, comparando con 2: ${pedido.estado == 2}');
+                        } else if (pedido.estado is String) {
+                          print(
+                              '🚨 [DEBUG DISCRIMINADO] Estado es String, comparando con "2": ${pedido.estado == "2"}');
+                        }
+                      } else {
+                        print(
+                            '✅ [DEBUG] Pedido 8369 - Este SÍ debería mostrar la card');
+                      }
+
+                      return const SizedBox.shrink();
+                    })(),
+
+                    // Card de bultos - Solo para pedidos servidos (mostrar incluso si está vacía)
+                    if (pedido.estado.toString() == '2') ...[
+                      const SizedBox(height: 16),
+                      () {
+                        if (pedido.id == 8369) {
+                          print(
+                              '🎯 [DEBUG 8369] Construyendo card de bultos para pedido 8369');
+                          print(
+                              '🎯 [DEBUG 8369] observacionesBultos: ${pedido.observacionesBultos}');
+                        }
+                        return _buildBultosCard(context, pedido);
+                      }(),
+                    ],
                   ],
                 ),
               ),
@@ -236,7 +301,7 @@ class PedidoDetailScreen extends StatelessWidget {
                 ),
               ],
             ),
-            if (pedido.estado == 'preparando') ...[
+            if (pedido.estado == '7') ...[
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
@@ -336,7 +401,8 @@ class PedidoDetailScreen extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.schedule),
-              title: Text('Franja horaria: ${pedido.franjaHoraria}'),
+              title:
+                  Text('Franja horaria: ${pedido.franja ?? 'No especificada'}'),
             ),
             if (pedido.repartidor != null) ...[
               ListTile(
@@ -364,24 +430,28 @@ class PedidoDetailScreen extends StatelessWidget {
   Widget _buildProductosCard(BuildContext context, Pedido pedido) {
     // Debug: Imprimir información de categorización
     print('🔍 [DEBUG] Productos en pedido: ${pedido.productos.length}');
-    print('🔍 [DEBUG] Tiene productos agrupados: ${pedido.tieneProductosAgrupados}');
-    
+    print(
+        '🔍 [DEBUG] Tiene productos agrupados: ${pedido.tieneProductosAgrupados}');
+
     // Imprimir categorías de productos individuales
     for (var i = 0; i < pedido.productos.length && i < 5; i++) {
       final producto = pedido.productos[i];
-      print('🔍 [DEBUG] Producto $i: ${producto.detalles} - Categoría: "${producto.categoria}"');
+      print(
+          '🔍 [DEBUG] Producto $i: ${producto.detalles} - Categoría: "${producto.categoria}"');
     }
-    
+
     if (pedido.tieneProductosAgrupados) {
-      print('🔍 [DEBUG] Categorías agrupadas disponibles: ${pedido.productosAgrupados!.keys.toList()}');
+      print(
+          '🔍 [DEBUG] Categorías agrupadas disponibles: ${pedido.productosAgrupados!.keys.toList()}');
       for (var categoria in pedido.productosAgrupados!.keys) {
-        print('🔍 [DEBUG] Categoría "$categoria": ${pedido.productosAgrupados![categoria]!.length} productos');
+        print(
+            '🔍 [DEBUG] Categoría "$categoria": ${pedido.productosAgrupados![categoria]!.length} productos');
       }
     }
-  
+
     // Usar productos agrupados si están disponibles
     Map<String, List<Producto>> productosPorCategoria;
-    
+
     if (pedido.tieneProductosAgrupados) {
       // Usar la estructura agrupada del JSON
       productosPorCategoria = pedido.productosAgrupados!;
@@ -397,11 +467,13 @@ class PedidoDetailScreen extends StatelessWidget {
         productosPorCategoria[categoria]!.add(producto);
       }
       print('🔍 [DEBUG] Usando agrupación manual');
-      print('🔍 [DEBUG] Categorías manuales: ${productosPorCategoria.keys.toList()}');
+      print(
+          '🔍 [DEBUG] Categorías manuales: ${productosPorCategoria.keys.toList()}');
     }
-  
-    print('🔍 [DEBUG] Categorías finales a mostrar: ${productosPorCategoria.keys.toList()}');
-  
+
+    print(
+        '🔍 [DEBUG] Categorías finales a mostrar: ${productosPorCategoria.keys.toList()}');
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -437,7 +509,7 @@ class PedidoDetailScreen extends StatelessWidget {
                   0.0,
                   (sum, producto) => sum + producto.subtotal,
                 );
-  
+
                 return _buildCategoriaCard(
                   context,
                   pedido,
@@ -911,11 +983,59 @@ class PedidoDetailScreen extends StatelessWidget {
   }
 }
 
+Widget _buildBultosCard(BuildContext context, Pedido pedido) {
+  return Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.inventory_2_outlined, color: Colors.blue),
+              const SizedBox(width: 8),
+              Text(
+                'Información de Bultos',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Colors.blue[700],
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.blue[50],
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.blue[200]!),
+            ),
+            child: Text(
+              pedido.observacionesBultos?.isNotEmpty == true
+                  ? pedido.observacionesBultos!
+                  : 'Sin información de bultos registrada',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: pedido.observacionesBultos?.isNotEmpty == true
+                        ? Colors.blue[800]
+                        : Colors.grey[600],
+                    fontStyle: pedido.observacionesBultos?.isNotEmpty == true
+                        ? FontStyle.normal
+                        : FontStyle.italic,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<void> _mostrarDialogoAgregarProducto(
     BuildContext context, int pedidoId) async {
   final idController = TextEditingController();
   final cantidadController = TextEditingController(text: '1');
-  
+
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) {
@@ -955,7 +1075,7 @@ Future<void> _mostrarDialogoAgregarProducto(
       );
     },
   );
-  
+
   if (result == true) {
     final idProducto = int.tryParse(idController.text.trim());
     final cantidad = double.tryParse(cantidadController.text.trim());
@@ -965,14 +1085,14 @@ Future<void> _mostrarDialogoAgregarProducto(
       );
       return;
     }
-  
+
     final provider = context.read<ApiPedidosProvider>();
     final pedidoActualizado = await provider.agregarProductoAPedido(
       pedidoId: pedidoId,
       idProducto: idProducto,
       cantidad: cantidad,
     );
-  
+
     if (pedidoActualizado != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Producto añadido correctamente')),

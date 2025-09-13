@@ -45,6 +45,7 @@ Pedido _$PedidoFromJson(Map<String, dynamic> json) => Pedido(
       vehiculo: json['vehiculo'] as String?,
       codigoRecogida: json['codigoRecogida'] as String?,
       tiempoEstimadoLlegada: json['tiempoEstimadoLlegada'] as String?,
+      observacionesBultos: json['observaciones_bultos'] as String?,
     );
 
 Map<String, dynamic> _$PedidoToJson(Pedido instance) {
@@ -81,6 +82,7 @@ Map<String, dynamic> _$PedidoToJson(Pedido instance) {
   val['vehiculo'] = instance.vehiculo;
   val['codigoRecogida'] = instance.codigoRecogida;
   val['tiempoEstimadoLlegada'] = instance.tiempoEstimadoLlegada;
+  val['observaciones_bultos'] = instance.observacionesBultos;
   return val;
 }
 
@@ -172,6 +174,9 @@ Producto _$ProductoFromJson(Map<String, dynamic> json) => Producto(
       productoSustitutoId: _intToString(json['producto_sustituto_id']),
       productoSustitutoNombre: json['producto_sustituto_nombre'] as String?,
       productoSustitutoSku: json['producto_sustituto_sku'] as String?,
+      productoSustitutoPrecio: _intToString(json['producto_sustituto_precio']),
+      productoSustitutoCantidad:
+          _intToString(json['producto_sustituto_cantidad']),
       observacionesPreparacion: json['observacionesPreparacion'] as String?,
       fechaEscaneo: json['fechaEscaneo'] == null
           ? null
@@ -211,6 +216,8 @@ Map<String, dynamic> _$ProductoToJson(Producto instance) => <String, dynamic>{
       'producto_sustituto_id': instance.productoSustitutoId,
       'producto_sustituto_nombre': instance.productoSustitutoNombre,
       'producto_sustituto_sku': instance.productoSustitutoSku,
+      'producto_sustituto_precio': instance.productoSustitutoPrecio,
+      'producto_sustituto_cantidad': instance.productoSustitutoCantidad,
       'observacionesPreparacion': instance.observacionesPreparacion,
       'fechaEscaneo': instance.fechaEscaneo?.toIso8601String(),
     };

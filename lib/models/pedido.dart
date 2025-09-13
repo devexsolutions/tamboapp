@@ -43,32 +43,34 @@ class Pedido {
   final String? vehiculo;
   final String? codigoRecogida;
   final String? tiempoEstimadoLlegada;
+  @JsonKey(name: 'observaciones_bultos')
+  final String? observacionesBultos;
 
-  Pedido({
-    required this.id,
-    this.idEnvio,
-    required this.cliente,
-    required this.estado,
-    this.estadoDesc,
-    required this.tipoEntrega,
-    required this.total,
-    required this.metodoPago,
-    this.observaciones,
-    this.franja,
-    required this.productos,
-    this.productosAgrupados,
-    required this.resumen,
-    this.fechaPedido,
-    this.fechaEntregaEstimada,
-    this.franjaHoraria,
-    this.clienteObj,
-    this.observacionesGenerales,
-    this.estadoPago,
-    this.repartidor,
-    this.vehiculo,
-    this.codigoRecogida,
-    this.tiempoEstimadoLlegada,
-  });
+  Pedido(
+      {required this.id,
+      this.idEnvio,
+      required this.cliente,
+      required this.estado,
+      this.estadoDesc,
+      required this.tipoEntrega,
+      required this.total,
+      required this.metodoPago,
+      this.observaciones,
+      this.franja,
+      required this.productos,
+      this.productosAgrupados,
+      required this.resumen,
+      this.fechaPedido,
+      this.fechaEntregaEstimada,
+      this.franjaHoraria,
+      this.clienteObj,
+      this.observacionesGenerales,
+      this.estadoPago,
+      this.repartidor,
+      this.vehiculo,
+      this.codigoRecogida,
+      this.tiempoEstimadoLlegada,
+      this.observacionesBultos});
 
   factory Pedido.fromJson(Map<String, dynamic> json) => _$PedidoFromJson(json);
   Map<String, dynamic> toJson() => _$PedidoToJson(this);
@@ -252,6 +254,10 @@ class Producto {
   final String? productoSustitutoNombre;
   @JsonKey(name: 'producto_sustituto_sku')
   final String? productoSustitutoSku;
+  @JsonKey(name: 'producto_sustituto_precio', fromJson: _intToString)
+  final String? productoSustitutoPrecio;
+  @JsonKey(name: 'producto_sustituto_cantidad', fromJson: _intToString)
+  final String? productoSustitutoCantidad;
   final String? observacionesPreparacion;
   final DateTime? fechaEscaneo;
 
@@ -289,6 +295,8 @@ class Producto {
     this.productoSustitutoId,
     this.productoSustitutoNombre,
     this.productoSustitutoSku,
+    this.productoSustitutoPrecio,
+    this.productoSustitutoCantidad,
     this.observacionesPreparacion,
     this.fechaEscaneo,
   });
@@ -334,6 +342,7 @@ class Producto {
     String? productoSustitutoId,
     String? productoSustitutoNombre,
     String? productoSustitutoSku,
+    String? productoSustitutoPrecio,
     String? observacionesPreparacion,
     DateTime? fechaEscaneo,
   }) {

@@ -37,19 +37,22 @@ class PedidosController {
 				break;
             case 'PUT':
                 if (!empty($path_parts[0])) {
-					if ($path_parts[1] === 'estado') {
-						$this->updateEstadoPedido($path_parts[0]);
-					} elseif ($path_parts[1] === 'productos' && !empty($path_parts[2]) && $path_parts[3] === 'estado') {
-						// Endpoint existente: PUT /api/pedidos/{id}/productos/{producto_id}/estado
-						$this->updateEstadoProducto($path_parts[0], $path_parts[2]);
-					} elseif ($path_parts[1] === 'productos' && !empty($path_parts[2]) && $path_parts[3] === 'sustituir') {
-						// NUEVO endpoint: PUT /api/pedidos/{id}/productos/{producto_id}/sustituir
-						$this->sustituirProducto($path_parts[0], $path_parts[2]);
-					} else {
-						$this->updatePedido($path_parts[0]);
-					}
+				if ($path_parts[1] === 'estado') {
+					$this->updateEstadoPedido($path_parts[0]);
+				} elseif ($path_parts[1] === 'bultos') {
+					// NUEVO endpoint: PUT /api/pedidos/{id}/bultos
+					$this->updateObservacionesBultos($path_parts[0]);
+				} elseif ($path_parts[1] === 'productos' && !empty($path_parts[2]) && $path_parts[3] === 'estado') {
+					// Endpoint existente: PUT /api/pedidos/{id}/productos/{producto_id}/estado
+					$this->updateEstadoProducto($path_parts[0], $path_parts[2]);
+				} elseif ($path_parts[1] === 'productos' && !empty($path_parts[2]) && $path_parts[3] === 'sustituir') {
+					// NUEVO endpoint: PUT /api/pedidos/{id}/productos/{producto_id}/sustituir
+					$this->sustituirProducto($path_parts[0], $path_parts[2]);
+				} else {
+					$this->updatePedido($path_parts[0]);
 				}
-				break;				
+			}
+			break;				
             case 'DELETE':
                 if (!empty($path_parts[0])) {
                     $this->deletePedido($path_parts[0]);
@@ -208,8 +211,7 @@ class PedidosController {
                 pr_sust.referencia as producto_sustituto_sku
             FROM azu_pedidos_productos pp
             JOIN azu_productos pr ON pp.id_producto = pr.id_producto
-            LEFT JOIN azu_productos_ean pe ON pr.id_producto = pe.id_producto
-            LEFT JOIN azu_categorias_tambo ct ON pr.id_cat_web = ct.id_tambo
+            LEFT JOIN azu_productos_ean pe ON pr.id_cat_web = ct.id_tambo
             -- Agregar JOIN con tabla de sustituciones
             LEFT JOIN azu_pedidos_sustituciones ps ON pp.id_producto = ps.id_sustituido 
                 AND ps.id_envio = (SELECT id_envio FROM azu_envios WHERE id_pedido = ?)
@@ -243,8 +245,8 @@ class PedidosController {
 
         $categorias_principales_ids = [
             'CARNICERÍA' => 603,
-			'CHARCUTERÍA AL CORTE' => 640,
-            //'CHARCUTERÍA AL CORTE' => 1333,
+			//'CHARCUTERÍA AL CORTE' => 640,
+            'CHARCUTERÍA AL CORTE' => 1333,
             'FRUTERÍA' => 557
         ];
 
@@ -361,38 +363,97 @@ class PedidosController {
     }
 
     private function getPedidoById($id) {
-		try {
-			$sql = "
-				SELECT 
-					p.*,
-					c.id_cliente,
-					c.nombre,
-					c.apellidos,
-					c.email,
-					c.telefono					
-				FROM azu_pedidos p
-				JOIN azu_clientes c ON p.id_cliente = c.id_cliente
-				WHERE p.id_pedido = ?
-			";
+        try {
+            // LOG: Verificar el ID del pedido
+            error_log("[DEBUG] Buscando pedido con ID: $id");
+            
+            $sql = "
+                SELECT 
+                    p.*,
+                    c.id_cliente,
+                    c.nombre,
+                    c.apellidos,
+                    c.email,
+                    c.telefono,
+                    CONCAT(c.nombre, ' ', c.apellidos) as nombre_cliente,
+                    p.observaciones_bultos,
+                    p.franja_entrega,
+                    f.inicio AS hora_inicio,
+                    f.fin AS hora_fin
+                FROM azu_pedidos p
+                JOIN azu_clientes c ON p.id_cliente = c.id_cliente
+                LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id
+                WHERE p.id_pedido = ?
+            ";
+    
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([$id]);
+            $pedido = $stmt->fetch(PDO::FETCH_ASSOC);
+            
+            // LOG: Verificar si se encontró el pedido
+            error_log("[DEBUG] Pedido encontrado: " . ($pedido ? 'SÍ' : 'NO'));
+            
+            if (!$pedido) {
+                error_log("[ERROR] Pedido $id no encontrado en la base de datos");
+                errorResponse('Pedido no encontrado', 404);
+            }
+            
+            // Formatear franja horaria (igual que en getPedidos)
+            if (!empty($pedido['fecha_entrega']) && $pedido['franja_entrega'] !== null) {
+                $fecha_fmt = date('d-m-Y', strtotime($pedido['fecha_entrega']));
+                $hora_inicio = intval($pedido['hora_inicio']);
+                $hora_fin = intval($pedido['hora_fin']);
+                $pedido['franja'] = sprintf(
+                    'De %02d:00 a %02d:00 el %s',
+                    $hora_inicio,
+                    $hora_fin,
+                    $fecha_fmt
+                );
+            } else {
+                $pedido['franja'] = '';
+            }
+            
+            // LOG: Verificar datos específicos del cliente
+            error_log("[DEBUG] ID del pedido en BD: " . ($pedido['id_pedido'] ?? 'NULL'));
+            error_log("[DEBUG] ID del cliente en pedido: " . ($pedido['id_cliente'] ?? 'NULL'));
+            error_log("[DEBUG] Nombre del cliente: " . ($pedido['nombre'] ?? 'NULL'));
+            error_log("[DEBUG] Apellidos del cliente: " . ($pedido['apellidos'] ?? 'NULL'));
+            error_log("[DEBUG] Email del cliente: " . ($pedido['email'] ?? 'NULL'));
+            error_log("[DEBUG] Teléfono del cliente: " . ($pedido['telefono'] ?? 'NULL'));
+            
+            // Verificar si existe el cliente por separado
+            $sqlCliente = "SELECT * FROM azu_clientes WHERE id_cliente = ?";
+            $stmtCliente = $this->db->prepare($sqlCliente);
+            $stmtCliente->execute([$pedido['id_cliente']]);
+            $cliente = $stmtCliente->fetch(PDO::FETCH_ASSOC);
+            
+            error_log("[DEBUG] Cliente encontrado por separado: " . ($cliente ? 'SÍ' : 'NO'));
+            if ($cliente) {
+                error_log("[DEBUG] Datos del cliente separado: " . json_encode($cliente));
+            }
+    
+            // Asegurar que los campos del cliente estén presentes
+            if (!isset($pedido['id_cliente']) || !isset($pedido['nombre']) || !isset($pedido['apellidos'])) {
+                error_log("[ERROR] Campos de cliente faltantes en pedido $id");
+                error_log("[ERROR] Datos del pedido completo: " . json_encode($pedido));
+            }
 
-			$stmt = $this->db->prepare($sql);
-			$stmt->execute([$id]);
-			$pedido = $stmt->fetch();
-
-			if (!$pedido) {
-				errorResponse('Pedido no encontrado', 404);
-			}
-
-			//$pedido['estado'] = (string)$pedido['estado'];
-			$pedido['productos'] = $this->getProductosPedido($id);
-			$pedido['resumen'] = $this->getResumenPedido($id);
-
-			jsonResponse($pedido);
-
-		} catch (Exception $e) {
-			errorResponse('Error al obtener pedido: ' . $e->getMessage(), 500);
-		}
-	}
+            // Limpiar campos temporales
+            unset($pedido['fecha_entrega'], $pedido['franja_entrega'], $pedido['hora_inicio'], $pedido['hora_fin']);
+    
+            $pedido['productos'] = $this->getProductosPedido($id);
+            $pedido['resumen'] = $this->getResumenPedido($id);
+            
+            // LOG TEMPORAL para verificar
+            error_log("[DEBUG] Datos del pedido antes de enviar: " . json_encode($pedido));
+            
+            jsonResponse($pedido);
+    
+        } catch (Exception $e) {
+            error_log("[ERROR] Error en getPedidoById: " . $e->getMessage());
+            errorResponse('Error interno del servidor', 500);
+        }
+    }
 
     private function updateEstadoPedido($id) {
         try {
@@ -942,5 +1003,72 @@ class PedidosController {
 	        errorResponse('Error al sustituir producto: ' . $e->getMessage(), 500);
 	    }
 	}
+
+    // NUEVO: Método para actualizar observaciones de bultos
+    private function updateObservacionesBultos($pedidoId) {
+        try {
+            // Validar que el pedido existe
+            $stmtPedido = $this->db->prepare("SELECT id_pedido FROM azu_pedidos WHERE id_pedido = ?");
+            $stmtPedido->execute([$pedidoId]);
+            if (!$stmtPedido->fetch()) {
+                errorResponse('Pedido no encontrado', 404);
+            }
+
+            // Obtener datos del request
+            $input = json_decode(file_get_contents('php://input'), true);
+            
+            if (!isset($input['observaciones_bultos'])) {
+                errorResponse('Campo observaciones_bultos requerido', 400);
+            }
+
+            $observacionesBultos = $input['observaciones_bultos'];
+            
+            // Validar que sea un JSON válido
+            $bultosData = json_decode($observacionesBultos, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                errorResponse('Formato de observaciones_bultos inválido', 400);
+            }
+
+            // Validar estructura de datos de bultos
+            $camposRequeridos = ['seco', 'refrigerado', 'congelado', 'otro'];
+            foreach ($camposRequeridos as $campo) {
+                if (!isset($bultosData[$campo]) || !is_numeric($bultosData[$campo])) {
+                    errorResponse("Campo '$campo' requerido y debe ser numérico", 400);
+                }
+            }
+
+            // Actualizar observaciones_bultos en la base de datos
+            $stmt = $this->db->prepare("
+                UPDATE azu_pedidos 
+                SET observaciones_bultos = ?, 
+                    fecha_modificacion = NOW() 
+                WHERE id_pedido = ?
+            ");
+            
+            $stmt->execute([$observacionesBultos, $pedidoId]);
+            
+            if ($stmt->rowCount() === 0) {
+                errorResponse('No se pudo actualizar el pedido', 500);
+            }
+
+            // Calcular total de bultos
+            $totalBultos = array_sum($bultosData);
+
+            // Respuesta exitosa
+            jsonResponse([
+                'success' => true,
+                'message' => 'Observaciones de bultos actualizadas correctamente',
+                'pedido_id' => (int)$pedidoId,
+                'observaciones_bultos' => $bultosData,
+                'total_bultos' => $totalBultos,
+                'timestamp' => date('Y-m-d H:i:s')
+            ]);
+
+        } catch (Exception $e) {
+            errorResponse('Error al actualizar observaciones de bultos: ' . $e->getMessage(), 500);
+        }
+    }
 }
 ?>
+
+

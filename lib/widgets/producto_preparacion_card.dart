@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../models/pedido.dart';
 import '../models/preparacion_estado.dart';
 import '../theme/app_theme.dart';
 import '../providers/api_pedidos_provider.dart';
-import '../utils/permissions_helper.dart';
 import 'preparacion_pedido/sustitucion_dialog_widget.dart'; // NUEVA IMPORTACIÓN
 
 class ProductoPreparacionCard extends StatefulWidget {
@@ -35,6 +32,83 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
   String _estadoActual = 'pendiente';
   double _importeAfectado = 0.0;
   String? _comentario;
+
+  void _mostrarDialogoReedicion() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reeditar producto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Estado actual: $_estadoActual'),
+            const SizedBox(height: 16),
+            const Text('¿Qué acción deseas realizar?'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _cambiarEstado('pendiente');
+            },
+            child: const Text('Volver a pendiente'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _mostrarOpcionesEstado();
+            },
+            child: const Text('Cambiar estado'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _mostrarOpcionesEstado() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Seleccionar nuevo estado'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading:
+                  const Icon(Icons.check_circle, color: AppTheme.successColor),
+              title: const Text('Despachado'),
+              onTap: () {
+                Navigator.pop(context);
+                _cambiarEstado('despachado');
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.swap_horiz, color: AppTheme.warningColor),
+              title: const Text('Sustituir'),
+              onTap: () {
+                Navigator.pop(context);
+                _mostrarDialogoSustitucion();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cancel, color: AppTheme.errorColor),
+              title: const Text('No disponible'),
+              onTap: () {
+                Navigator.pop(context);
+                _mostrarDialogoNoDisponible();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -193,10 +267,10 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                                       : null,
                                 ),
                       ),
-                      Text(
+                      /* Text(
                         '${widget.producto.marca} - ${widget.producto.cantidadTexto}',
                         style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      ),*/
                     ],
                   ),
                 ),
@@ -213,7 +287,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'SKU: ${widget.producto.sku}',
+                        'SKU: ${widget.producto.referencia}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               fontFamily: 'monospace',
                             ),
@@ -236,26 +310,43 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
               ],
             ),
 
-            // Observaciones del producto
-            if (widget.producto.observaciones != null) ...[
+            // Mostrar acción de compra basada en el valor
+            if (widget.producto.accionCompra == 0 ||
+                widget.producto.accionCompra == 1) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.orange[50],
+                  color: widget.producto.accionCompra == 0
+                      ? Colors.blue[50]
+                      : Colors.red[50],
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orange[200]!),
+                  border: Border.all(
+                      color: widget.producto.accionCompra == 0
+                          ? Colors.blue[200]!
+                          : Colors.red[200]!),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline,
-                        color: Colors.orange[700], size: 16),
+                    Icon(
+                        widget.producto.accionCompra == 0
+                            ? Icons.swap_horiz
+                            : Icons.block,
+                        color: widget.producto.accionCompra == 0
+                            ? Colors.blue[700]
+                            : Colors.red[700],
+                        size: 16),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        widget.producto.observaciones!,
+                        widget.producto.accionCompra == 0
+                            ? 'Sustituir por similar'
+                            : 'No Servir',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.orange[700],
+                              color: widget.producto.accionCompra == 0
+                                  ? Colors.blue[700]
+                                  : Colors.red[700],
+                              fontWeight: FontWeight.w500,
                             ),
                       ),
                     ),
@@ -487,7 +578,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
             // Información de escaneo
             if (widget.producto.fechaEscaneo != null) ...[
               const SizedBox(height: 8),
-              Row(
+              /*Row(
                 children: [
                   Icon(Icons.qr_code_scanner,
                       size: 16, color: Colors.grey[600]),
@@ -499,26 +590,15 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                         ),
                   ),
                 ],
-              ),
+              ),*/
             ],
 
             // Botones de acción
             if (_estadoActual == 'pendiente') ...[
               const SizedBox(height: 12),
+              // Primera fila: Marcar y Sustituir en dos columnas
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: widget.onEscanear,
-                      icon: const Icon(Icons.qr_code_scanner, size: 16),
-                      label: const Text('Escanear'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.primaryColor,
-                        side: const BorderSide(color: AppTheme.primaryColor),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _cambiarEstado('despachado'),
@@ -530,11 +610,7 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
+                  const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _mostrarDialogoSustitucion,
@@ -546,19 +622,37 @@ class _ProductoPreparacionCardState extends State<ProductoPreparacionCard> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _mostrarDialogoNoDisponible,
-                      icon: const Icon(Icons.close, size: 16),
-                      label: const Text('No disponible'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.errorColor,
-                        side: const BorderSide(color: AppTheme.errorColor),
-                      ),
-                    ),
-                  ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              // Segunda fila: No disponible ocupando todo el ancho
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _mostrarDialogoNoDisponible,
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text('No disponible'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.errorColor,
+                    side: const BorderSide(color: AppTheme.errorColor),
+                  ),
+                ),
+              ),
+            ],
+            // NUEVO: Botón de edición para productos ya preparados
+            if (_estadoActual != 'pendiente') ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _mostrarDialogoReedicion(),
+                  icon: const Icon(Icons.edit, size: 16),
+                  label: const Text('Reeditar estado'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.primaryColor,
+                    side: const BorderSide(color: AppTheme.primaryColor),
+                  ),
+                ),
               ),
             ],
           ],

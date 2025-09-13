@@ -256,9 +256,8 @@ class _PedidoCardState extends State<PedidoCard> {
                                     ),
                           ),
                           Text(
-                            widget.pedido.fechaEntregaEstimada != null
-                                ? DateFormat('dd/MM HH:mm')
-                                    .format(widget.pedido.fechaEntregaEstimada!)
+                            widget.pedido.franja != null
+                                ? widget.pedido.franja!
                                 : 'Sin fecha',
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(

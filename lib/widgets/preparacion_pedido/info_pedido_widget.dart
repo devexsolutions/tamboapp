@@ -21,22 +21,49 @@ class InfoPedidoWidget extends StatelessWidget {
   // Método para calcular diferencias por sustituciones
   double _calcularDiferenciaSustituciones() {
     double diferencia = 0.0;
-    for (final producto in pedido.productos) {
-      if (producto.estadoPreparacion == 'sustituido' &&
-          producto.productoSustitutoId != null) {
-        // Buscar el producto sustituto en la lista de productos
-        final sustituto = pedido.productos.firstWhere(
-          (p) => p.idProducto.toString() == producto.productoSustitutoId,
-          orElse: () => producto, // Si no se encuentra, usar el original
-        );
+    print('🔍 [DEBUG] Calculando diferencias por sustituciones...');
 
+    for (final producto in pedido.productos) {
+      /* print('   - Producto: ${producto.detalles}');
+      print('   - Estado: ${producto.estadoPreparacion}');
+      print('   - Sustituto ID: ${producto.productoSustitutoId}');
+      print('   - Sustituto Precio: ${producto.productoSustitutoPrecio}');
+      print('   - Cantidad: ${producto.cantidad}');
+      print('   - Subtotal original: ${producto.subtotal}');*/
+
+      if (producto.estadoPreparacion == 'sustituido' &&
+          producto.productoSustitutoId != null &&
+          producto.productoSustitutoPrecio != null) {
+        // CORREGIR: Convertir el precio del sustituto de String a double
+        final precioSustitutoUnitario =
+            double.tryParse(producto.productoSustitutoPrecio!) ?? 0.0;
+        final precioSustitutoTotal =
+            precioSustitutoUnitario * producto.cantidad;
+        final precioOriginalTotal = producto.subtotal;
+
+        /* print('   - Precio sustituto unitario: $precioSustitutoUnitario');
+        print('   - Precio sustituto total: $precioSustitutoTotal');
+        print('   - Precio original total: $precioOriginalTotal');
+*/
         // Calcular diferencia de precio (sustituto - original)
-        final diferenciaProducto =
-            (sustituto.precioUnidad * producto.cantidad) - producto.subtotal;
+        final diferenciaProducto = precioSustitutoTotal - precioOriginalTotal;
+        print('   - Diferencia producto: $diferenciaProducto');
         diferencia += diferenciaProducto;
       }
+      // print('   ---');
     }
+
+    print('🔍 [DEBUG] Diferencia total sustituciones: $diferencia');
     return diferencia;
+  }
+
+  // Método para calcular el total calculado
+  double _calcularTotalCalculado() {
+    final descuentoNoDisponibles = _calcularDescuentoNoDisponibles();
+    final diferenciaSustituciones = _calcularDiferenciaSustituciones();
+    return pedido.resumen.total -
+        descuentoNoDisponibles +
+        diferenciaSustituciones;
   }
 
   @override
@@ -102,12 +129,12 @@ class InfoPedidoWidget extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
+          /* Text(
             pedido.fechaEntregaEstimada != null
-                ? 'Entrega: ${DateFormat('dd/MM/yyyy HH:mm').format(pedido.fechaEntregaEstimada!)}'
+                ? 'Entrega: ${pedido.franja}'
                 : 'Entrega: Sin fecha programada',
             style: Theme.of(context).textTheme.bodySmall,
-          ),
+          ),*/
 
           // Nueva sección: Información del pedido
           const SizedBox(height: 12),

@@ -189,8 +189,8 @@ class SustitucionDialogWidget {
                                   style: TextStyle(fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(height: 4),
-                                Text(producto.nombre ?? 'Sin nombre'),
-                                Text('SKU: ${producto.sku}'),
+                                Text(producto.textoWeb), // Usar textoWeb en lugar de nombre
+                                Text('SKU: ${producto.referencia}'), // Usar referencia en lugar de sku
                                 Text('Cantidad: ${producto.cantidad}'),
                               ],
                             ),

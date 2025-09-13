@@ -3,14 +3,14 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://supertambofbo.azuanetsem.com/api';
+  static const String baseUrl = 'https://joseantoniocampos.pro/api';
   static const String _tokenKey = 'auth_token';
 
   // Singleton
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
   ApiService._internal() {
-    print('🔧 ApiService: Inicializado con debug mode: $_debugMode');
+    // print('🔧 ApiService: Inicializado con debug mode: $_debugMode');
   }
 
   String? _token;
@@ -19,7 +19,7 @@ class ApiService {
   // Control del modo debug
   void setDebugMode(bool enabled) {
     _debugMode = enabled;
-    print('🔧 ApiService: Debug mode ${enabled ? 'enabled' : 'disabled'}');
+    // print('🔧 ApiService: Debug mode ${enabled ? 'enabled' : 'disabled'}');
   }
 
   bool get isDebugMode => _debugMode;
@@ -32,25 +32,25 @@ class ApiService {
       [String? body]) {
     if (!_debugMode) return;
 
-    print('🚀 API REQUEST');
-    print('Method: $method');
-    print('URL: $url');
-    print('Headers: ${_sanitizeHeaders(headers)}');
-    if (body != null) {
-      print('Body: ${_sanitizeBody(body)}');
-    }
-    print('─' * 50);
+    // print('🚀 API REQUEST');
+    // print('Method: $method');
+    // print('URL: $url');
+    // print('Headers: ${_sanitizeHeaders(headers)}');
+    // if (body != null) {
+    //   print('Body: ${_sanitizeBody(body)}');
+    // }
+    // print('─' * 50);
   }
 
   void _logResponse(http.Response response) {
     if (!_debugMode) return;
 
-    final body = utf8.decode(response.bodyBytes);
-    print('📥 API RESPONSE');
-    print('Status: ${response.statusCode}');
-    print('Headers: ${response.headers}');
-    print('Body: ${_formatJson(body)}');
-    print('─' * 50);
+    // final body = utf8.decode(response.bodyBytes);
+    // print('📥 API RESPONSE');
+    // print('Status: ${response.statusCode}');
+    // print('Headers: ${response.headers}');
+    // print('Body: ${_formatJson(body)}');
+    // print('─' * 50);
   }
 
   void _logError(String operation, dynamic error) {
@@ -159,7 +159,7 @@ class ApiService {
         'password': password,
       });
 
-      _logRequest('POST', url, _headers, body);
+      // _logRequest('POST', url, _headers, body);
 
       final response = await http.post(
         Uri.parse(url),
@@ -184,14 +184,14 @@ class ApiService {
     try {
       final url = '$baseUrl/auth/logout';
 
-      _logRequest('POST', url, _headers);
+      // _logRequest('POST', url, _headers);
 
       final response = await http.post(
         Uri.parse(url),
         headers: _headers,
       );
 
-      _logResponse(response);
+      // _logResponse(response);
     } catch (e) {
       _logError('logout', e);
       // Ignorar errores de logout
@@ -204,7 +204,7 @@ class ApiService {
     try {
       final url = '$baseUrl/auth/me';
 
-      _logRequest('GET', url, _headers);
+      // _logRequest('GET', url, _headers);
 
       final response = await http.get(
         Uri.parse(url),
@@ -249,7 +249,7 @@ class ApiService {
 
       final uri = Uri.parse('$baseUrl/pedidos');
 
-      _logRequest('GET', uri.toString(), _headers);
+      // _logRequest('GET', uri.toString(), _headers);
 
       final response = await http.get(uri, headers: _headers);
       return _handleResponse(response);
@@ -277,7 +277,7 @@ class ApiService {
     try {
       final url = '$baseUrl/pedidos/$id';
 
-      _logRequest('GET', url, _headers);
+      // _logRequest('GET', url, _headers);
 
       final response = await http.get(
         Uri.parse(url),
@@ -300,7 +300,7 @@ class ApiService {
       final url = '$baseUrl/pedidos/$pedidoId/estado';
       final body = json.encode({'estado': nuevoEstado});
 
-      _logRequest('PUT', url, _headers, body);
+      // _logRequest('PUT', url, _headers, body);
 
       final response = await http.put(
         Uri.parse(url),
@@ -313,6 +313,35 @@ class ApiService {
       _logError('updatePedidoStatus', e);
       throw ApiException(
         message: 'Error al actualizar estado del pedido: $e',
+        statusCode: 0,
+      );
+    }
+  }
+
+  // Actualizar observaciones de bultos
+  Future<Map<String, dynamic>> actualizarObservacionesBultos(
+    int pedidoId,
+    String bultos,
+  ) async {
+    try {
+      final url = '$baseUrl/pedidos/$pedidoId/bultos';
+      final body = json.encode({
+        'observaciones_bultos': bultos, // Enviar texto directamente, sin json.encode
+      });
+
+      // _logRequest('PUT', url, _headers, body);
+
+      final response = await http.put(
+        Uri.parse(url),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('actualizarObservacionesBultos', e);
+      throw ApiException(
+        message: 'Error al actualizar observaciones de bultos: $e',
         statusCode: 0,
       );
     }
@@ -399,19 +428,19 @@ class ApiService {
 
   Future<List<dynamic>> searchProductos(String query) async {
     try {
-      print('🚀 TRAZA: Construyendo URL de búsqueda');
+      // print('🚀 TRAZA: Construyendo URL de búsqueda');
       final uri = Uri.parse('$baseUrl/productos/search').replace(
         queryParameters: {'q': query},
       );
-      print('🌐 TRAZA: URL final: $uri');
+      // print('🌐 TRAZA: URL final: $uri');
 
-      print('📡 TRAZA: Enviando petición HTTP GET');
+      // print('📡 TRAZA: Enviando petición HTTP GET');
       final response = await http.get(uri, headers: _headers);
-      print('📥 TRAZA: Respuesta recibida - Status: ${response.statusCode}');
+      // print('📥 TRAZA: Respuesta recibida - Status: ${response.statusCode}');
 
       final data = _handleResponse(response);
-      print(
-          '📊 TRAZA: Datos procesados: ${data['productos']?.length ?? 0} productos');
+      // print(
+      //     '📊 TRAZA: Datos procesados: ${data['productos']?.length ?? 0} productos');
       return data['productos'] ?? [];
     } catch (e) {
       print('💥 TRAZA: Error en API Service: $e');
@@ -441,8 +470,8 @@ class ApiService {
         headers: _headers,
       );
 
-      _logRequest('GET', '$baseUrl/categorias', _headers);
-      _logResponse(response);
+      // _logRequest('GET', '$baseUrl/categorias', _headers);
+      // _logResponse(response);
 
       return _handleResponse(response);
     } catch (e) {
@@ -536,8 +565,8 @@ class ApiService {
         body: body,
       );
 
-      _logRequest('POST', '$baseUrl/categorias/mapeo', _headers, body);
-      _logResponse(response);
+      // _logRequest('POST', '$baseUrl/categorias/mapeo', _headers, body);
+      // _logResponse(response);
 
       return _handleResponse(response);
     } catch (e) {
@@ -577,15 +606,15 @@ class ApiService {
         'iva': iva, // IVA del producto sustituto
       });
 
-      print('✅ Contenido body que envío: ${body}');
-      print('   Producto sustituido: ${idSustituido}');
-      print('   Producto sustituto: ${idSustituto}');
-      print('   Cantidad: ${cantidad}');
-      print('   Id Envio: ${idEnvio}');
-      print('   Precio: ${precio}');
-      print('   iva: ${iva}');
+      // print('✅ Contenido body que envío: ${body}');
+      // print('   Producto sustituido: ${idSustituido}');
+      // print('   Producto sustituto: ${idSustituto}');
+      // print('   Cantidad: ${cantidad}');
+      // print('   Id Envio: ${idEnvio}');
+      // print('   Precio: ${precio}');
+      // print('   iva: ${iva}');
 
-      _logRequest('POST', '$baseUrl/sustituciones', _headers, body);
+      // _logRequest('POST', '$baseUrl/sustituciones', _headers, body);
 
       final response = await http.post(
         Uri.parse('$baseUrl/sustituciones'),
@@ -621,7 +650,7 @@ class ApiService {
     try {
       final body = json.encode(data);
 
-      _logRequest('PUT', '$baseUrl/sustituciones/$id', _headers, body);
+      // _logRequest('PUT', '$baseUrl/sustituciones/$id', _headers, body);
 
       final response = await http.put(
         Uri.parse('$baseUrl/sustituciones/$id'),
@@ -664,7 +693,7 @@ class ApiService {
         if (precioUnitario != null) 'precio_unitario': precioUnitario,
       });
 
-      _logRequest('POST', url, _headers, body);
+      // _logRequest('POST', url, _headers, body);
 
       final response = await http.post(
         Uri.parse(url),
@@ -694,7 +723,7 @@ class ApiService {
         'estado': estado,
       });
 
-      _logRequest('PUT', url, _headers, body);
+      // _logRequest('PUT', url, _headers, body);
 
       final response = await http.put(
         Uri.parse(url),
@@ -727,11 +756,11 @@ class ApiService {
         'observaciones': observaciones,
       });
 
-      _logRequest(
-          'PUT',
-          '$baseUrl/pedidos/$pedidoId/productos/$productoId/sustituir',
-          _headers,
-          body);
+      // _logRequest(
+      //     'PUT',
+      //     '$baseUrl/pedidos/$pedidoId/productos/$productoId/sustituir',
+      //     _headers,
+      //     body);
 
       final response = await http.put(
         Uri.parse('$baseUrl/pedidos/$pedidoId/productos/$productoId/sustituir'),

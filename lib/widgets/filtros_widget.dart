@@ -21,7 +21,7 @@ class FiltrosWidget extends StatelessWidget {
   }
 
   Widget _buildWebLayout(BuildContext context, ApiPedidosProvider provider) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // COMENTADO: Filtros por estado en web
@@ -130,7 +130,8 @@ class FiltrosWidget extends StatelessWidget {
         const SizedBox(height: 16),
         */
 
-        // Filtros por franja horaria (MANTENER VISIBLE)
+        // Filtros por franja horaria - COMENTADO PARA OCULTAR
+        /*
         Text(
           'Filtrar por franja horaria:',
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -184,6 +185,7 @@ class FiltrosWidget extends StatelessWidget {
             ),
           ],
         ),
+        */
 
         // Botón limpiar filtros - COMENTADO PARA OCULTAR
         /*
@@ -212,7 +214,7 @@ class FiltrosWidget extends StatelessWidget {
   }
 
   Widget _buildMobileLayout(BuildContext context, ApiPedidosProvider provider) {
-    return Column(
+    return const Column(
       children: [
         // COMENTADO: Filtros por estado en móvil
         /*
@@ -312,7 +314,8 @@ class FiltrosWidget extends StatelessWidget {
         const SizedBox(height: 12),
         */
 
-        // Filtros por franja horaria en móvil (MANTENER VISIBLE)
+        // Filtros por franja horaria en móvil - COMENTADO PARA OCULTAR
+        /*
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -364,6 +367,7 @@ class FiltrosWidget extends StatelessWidget {
             ],
           ),
         ),
+        */
 
         // Botón limpiar filtros para móvil - COMENTADO PARA OCULTAR
         /*
