@@ -5,10 +5,12 @@ import '../../theme/app_theme.dart';
 
 class InfoPedidoWidget extends StatelessWidget {
   final Pedido pedido;
+  final Function(BuildContext, Pedido)? onProcesarReembolso;
 
   const InfoPedidoWidget({
     super.key,
     required this.pedido,
+    this.onProcesarReembolso,
   });
 
   // Método para calcular descuentos por productos no disponibles
@@ -263,6 +265,23 @@ class InfoPedidoWidget extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          if (pedido.productos.any((p) => p.noEstaDisponible))
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: onProcesarReembolso != null 
+                    ? () => onProcesarReembolso!(context, pedido)
+                    : null,
+                icon: const Icon(Icons.money),
+                label: const Text('Procesar reembolso'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.orange,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
         ],
       ),
     );

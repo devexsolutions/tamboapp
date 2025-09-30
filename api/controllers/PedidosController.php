@@ -393,6 +393,14 @@ class PedidosController {
             // LOG: Verificar si se encontró el pedido
             error_log("[DEBUG] Pedido encontrado: " . ($pedido ? 'SÍ' : 'NO'));
             
+            // LOG: Verificar específicamente el campo observaciones_bultos
+            if ($pedido) {
+                error_log("[DEBUG] observaciones_bultos RAW: " . var_export($pedido['observaciones_bultos'], true));
+                error_log("[DEBUG] observaciones_bultos TYPE: " . gettype($pedido['observaciones_bultos']));
+                error_log("[DEBUG] observaciones_bultos IS_NULL: " . (is_null($pedido['observaciones_bultos']) ? 'TRUE' : 'FALSE'));
+                error_log("[DEBUG] observaciones_bultos LENGTH: " . (is_string($pedido['observaciones_bultos']) ? strlen($pedido['observaciones_bultos']) : 'N/A'));
+            }
+            
             if (!$pedido) {
                 error_log("[ERROR] Pedido $id no encontrado en la base de datos");
                 errorResponse('Pedido no encontrado', 404);

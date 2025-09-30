@@ -43,7 +43,6 @@ class Pedido {
   final String? vehiculo;
   final String? codigoRecogida;
   final String? tiempoEstimadoLlegada;
-  @JsonKey(name: 'observaciones_bultos')
   final String? observacionesBultos;
 
   Pedido(

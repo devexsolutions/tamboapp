@@ -38,7 +38,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   void _refrescarPedidos() {
-    context.read<ApiPedidosProvider>().cargarPedidos(refresh: true);  // CORREGIDO: Añadir refresh: true
+    context
+        .read<ApiPedidosProvider>()
+        .cargarPedidos(refresh: true); // CORREGIDO: Añadir refresh: true
   }
 
   // Mover método de la clase anidada a la principal
@@ -175,7 +177,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         '📊 [DEBUG] Total de pedidos disponibles: ${provider.pedidos.length}');
 
     // MEJORADO: Mostrar todos los estados disponibles para debugging
-    final estadosUnicos = provider.pedidos.map((p) => p.estado).toSet().toList();
+    final estadosUnicos =
+        provider.pedidos.map((p) => p.estado).toSet().toList();
     print('📋 [DEBUG] Estados únicos en la base de datos: $estadosUnicos');
 
     final pedidosPreparados = provider.pedidos.where((pedido) {
@@ -184,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
       if (esPreparado) {
         print(
-            '✅ [DEBUG] Pedido preparado encontrado: ID=${pedido.id}, Estado="${pedido.estado}", Cliente=${pedido.cliente}');
+            '✅ [DEBUG] Pedido preparado encontrado: ID=${pedido.id}, Estado="${pedido.estado}", Cliente=${pedido.cliente}, ObservacionesBultos="${pedido.observacionesBultos}"');
       }
 
       return esPreparado;
@@ -226,8 +229,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     required Function(String) onSearch,
     required ApiPedidosProvider provider,
   }) {
-    print('🔄 [DEBUG] isLoading: $isLoading, pedidos count: ${provider.pedidos.length}'); // Log mejorado
-    
+    print(
+        '🔄 [DEBUG] isLoading: $isLoading, pedidos count: ${provider.pedidos.length}'); // Log mejorado
+
     if (isLoading) {
       print('🎯 [DEBUG] Mostrando LoadingWidget'); // Log adicional
       return const LoadingWidget(

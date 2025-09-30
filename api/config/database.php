@@ -11,11 +11,18 @@ class Database {
         $this->conn = null;
 
         try {
+            error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - Intentando conectar a la base de datos");
             $dsn = "mysql:host=" . $this->host . ";port=" . $this->port . ";dbname=" . $this->db_name . ";charset=utf8mb4";
+            error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - DSN: $dsn");
+            
             $this->conn = new PDO($dsn, $this->username, $this->password);
             $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             $this->conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+            
+            error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - Conexión a base de datos exitosa");
         } catch(PDOException $exception) {
+            error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - Error de conexión PDO: " . $exception->getMessage());
+            error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - Buffer en error de conexión: '" . ob_get_contents() . "'");
             throw new Exception("Error de conexión: " . $exception->getMessage());
         }
 
@@ -31,13 +38,22 @@ function getDB() {
 
 // Función helper para respuestas JSON
 function jsonResponse($data, $status_code = 200) {
+    error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - jsonResponse llamada desde database.php con status: $status_code");
+    error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - jsonResponse data: " . json_encode($data));
+    error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - Buffer antes de jsonResponse: '" . ob_get_contents() . "'");
+    
     http_response_code($status_code);
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    
+    error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - jsonResponse enviada, terminando ejecución");
     exit();
 }
 
 // Función helper para errores
 function errorResponse($message, $status_code = 400) {
+    error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - errorResponse llamada desde database.php con mensaje: $message y status: $status_code");
+    error_log("[DEVOLUCION_DEBUG] " . date('Y-m-d H:i:s') . " - Buffer antes de errorResponse: '" . ob_get_contents() . "'");
+    
     jsonResponse(['error' => $message], $status_code);
 }
 

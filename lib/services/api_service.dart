@@ -10,7 +10,7 @@ class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
   ApiService._internal() {
-    // print('🔧 ApiService: Inicializado con debug mode: $_debugMode');
+    print('🔧 ApiService: Inicializado con debug mode: $_debugMode');
   }
 
   String? _token;
@@ -19,7 +19,7 @@ class ApiService {
   // Control del modo debug
   void setDebugMode(bool enabled) {
     _debugMode = enabled;
-    // print('🔧 ApiService: Debug mode ${enabled ? 'enabled' : 'disabled'}');
+    print('🔧 ApiService: Debug mode ${enabled ? 'enabled' : 'disabled'}');
   }
 
   bool get isDebugMode => _debugMode;
@@ -137,14 +137,22 @@ class ApiService {
     _logResponse(response);
 
     final body = utf8.decode(response.bodyBytes);
+    final data = json.decode(body);
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return json.decode(body);
+      return data;
     } else {
-      final error = json.decode(body);
+      String errorMessage = 'Error desconocido';
+      if (data['error'] is String) {
+        errorMessage = data['error'];
+      } else if (data['error'] is Map) {
+        errorMessage = data['error']?['error_detalle'] ?? data['error']?['mensaje'] ?? 'Error desconocido';
+      }
+
       throw ApiException(
-        message: error['error'] ?? 'Error desconocido',
+        message: errorMessage,
         statusCode: response.statusCode,
+        response: data, // Guardar la respuesta completa
       );
     }
   }
@@ -326,7 +334,8 @@ class ApiService {
     try {
       final url = '$baseUrl/pedidos/$pedidoId/bultos';
       final body = json.encode({
-        'observaciones_bultos': bultos, // Enviar texto directamente, sin json.encode
+        'observaciones_bultos':
+            bultos, // Enviar texto directamente, sin json.encode
       });
 
       // _logRequest('PUT', url, _headers, body);
@@ -774,14 +783,152 @@ class ApiService {
       throw _handleError(e);
     }
   }
+  // DEVOLUCIONES
+
+  // Procesar una devolución
+  Future<Map<String, dynamic>> procesarDevolucion({
+    required int pedidoId,
+    required int importeDevolucion, // Cambiado a int para recibir céntimos
+    //required List<Map<String, dynamic>> productos,
+    String? motivo,
+  }) async {
+    try {
+      final body = json.encode({
+        //'productos': productos,
+        'importe_devolucion': importeDevolucion,
+        'motivo': motivo,
+      });
+
+      _logRequest(
+          'POST', '$baseUrl/pedidos/$pedidoId/devoluciones', _headers, body);
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/pedidos/$pedidoId/devoluciones'),
+        headers: _headers,
+        body: body,
+      );
+      print('Response status: ${response.statusCode}');
+      try {
+        print('Response body: ${response.body}');
+      } catch (e) {
+        print('Error decoding response body as UTF-8: $e');
+        print('Response body bytes: ${response.bodyBytes}');
+      }
+      // print('✅ Respuesta recibida en API SERVICE REEMBOLSO: $bdr');
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('procesarDevolucion', e);
+      throw _handleError(e);
+    }
+  }
+
+  // Consultar una devolución específica
+  Future<Map<String, dynamic>> consultarDevolucion({
+    required int pedidoId,
+    required int devolucionId,
+  }) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/pedidos/$pedidoId/devoluciones/$devolucionId'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('consultarDevolucion', e);
+      throw _handleError(e);
+    }
+  }
+
+  // Obtener historial de devoluciones de un pedido
+  Future<Map<String, dynamic>> obtenerHistorialDevoluciones(
+      int pedidoId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/pedidos/$pedidoId/devoluciones'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('obtenerHistorialDevoluciones', e);
+      throw _handleError(e);
+    }
+  }
+
+  // Actualizar estado de una devolución
+  Future<Map<String, dynamic>> actualizarEstadoDevolucion({
+    required int pedidoId,
+    required int devolucionId,
+    required String nuevoEstado,
+  }) async {
+    try {
+      final body = json.encode({'estado': nuevoEstado});
+
+      final response = await http.put(
+        Uri.parse(
+            '$baseUrl/pedidos/$pedidoId/devoluciones/$devolucionId/estado'),
+        headers: _headers,
+        body: body,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('actualizarEstadoDevolucion', e);
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getHistorialDevoluciones({
+    int page = 1,
+    int limit = 20,
+    String? estado,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'page': page.toString(),
+        'limit': limit.toString(),
+      };
+
+      if (estado != null && estado.isNotEmpty) {
+        queryParams['estado'] = estado;
+      }
+
+      final uri = Uri.parse('$baseUrl/devoluciones').replace(
+        queryParameters: queryParams,
+      );
+
+      final response = await http.get(uri, headers: _headers);
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getHistorialDevoluciones', e);
+      throw _handleError(e);
+    }
+  }
+
+  // Método faltante para obtener devoluciones de un pedido específico
+  Future<Map<String, dynamic>> getDevolucionesPorPedido(int pedidoId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/pedidos/$pedidoId/devoluciones'),
+        headers: _headers,
+      );
+
+      return _handleResponse(response);
+    } catch (e) {
+      _logError('getDevolucionesPorPedido', e);
+      throw _handleError(e);
+    }
+  }
 }
 
 // Excepción personalizada para errores de API
 class ApiException implements Exception {
   final String message;
   final int statusCode;
+  final Map<String, dynamic>? response;
 
-  ApiException({required this.message, required this.statusCode});
+  ApiException({required this.message, required this.statusCode, this.response});
 
   @override
   String toString() => 'ApiException: $message (Status: $statusCode)';

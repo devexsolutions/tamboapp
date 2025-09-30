@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/pedido.dart';
 import '../providers/api_pedidos_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/resumen_preparacion_widget.dart';
 import 'preparacion_pedido_screen.dart';
 
 class PedidoDetailScreen extends StatelessWidget {
@@ -17,11 +18,19 @@ class PedidoDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    print('🔍 [DEBUG] Construyendo PedidoDetailScreen para pedido $pedidoId');
     return Consumer<ApiPedidosProvider>(
       builder: (context, provider, child) {
         return FutureBuilder<Pedido?>(
           future: provider.obtenerPedidoPorId(pedidoId),
           builder: (context, snapshot) {
+            print(
+                '🔍 [DEBUG] FutureBuilder state: ${snapshot.connectionState}');
+            print('🔍 [DEBUG] Has error: ${snapshot.hasError}');
+            print('🔍 [DEBUG] Has data: ${snapshot.hasData}');
+            if (snapshot.hasError) {
+              print('🔍 [DEBUG] Error: ${snapshot.error}');
+            }
             if (snapshot.connectionState == ConnectionState.waiting) {
               return Scaffold(
                 appBar: AppBar(
@@ -120,8 +129,35 @@ class PedidoDetailScreen extends StatelessWidget {
                     _buildEntregaCard(context, pedido),
                     const SizedBox(height: 16),
 
-                    const SizedBox(height: 16),
+                    // Card de bultos - Mostrar siempre (QUITAR CUALQUIER CONDICIÓN IF)
                     _buildBultosCard(context, pedido),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _procesarReembolso(context, pedido),
+                        icon: const Icon(Icons.money),
+                        label: const Text('Procesar reembolso'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.orange,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+
+                    // Resumen de preparación (añadir esta sección)
+                    if (pedido.estado ==
+                        '2') // Solo mostrar para pedidos en estado "preparado"
+                      Column(
+                        children: [
+                          ResumenPreparacionWidget(
+                            pedidoId: pedido.id,
+                            montoTotal: pedido.resumen.total,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ),
 
                     // Productos
                     _buildProductosCard(context, pedido),
@@ -134,66 +170,6 @@ class PedidoDetailScreen extends StatelessWidget {
                     // Observaciones
                     if (pedido.observacionesGenerales != null)
                       _buildObservacionesCard(context, pedido),
-
-                    // DEBUG: Verificar valores para card de bultos
-                    (() {
-                      print(
-                          '🔍 [DEBUG CARD BULTOS] Estado del pedido: "${pedido.estado}"');
-                      print(
-                          '🔍 [DEBUG CARD BULTOS] observacionesBultos: ${pedido.observacionesBultos}');
-                      print(
-                          '🔍 [DEBUG CARD BULTOS] observacionesBultos != null: ${pedido.observacionesBultos != null}');
-                      print(
-                          '🔍 [DEBUG CARD BULTOS] observacionesBultos!.isNotEmpty: ${pedido.observacionesBultos != null ? pedido.observacionesBultos!.isNotEmpty : 'N/A'}');
-                      print(
-                          '🔍 [DEBUG CARD BULTOS] Condición completa: ${pedido.estado == '2' && pedido.observacionesBultos != null && pedido.observacionesBultos!.isNotEmpty}');
-
-                      // DEBUG ESPECÍFICO: Solo para pedidos que NO sean 8369
-                      if (pedido.id.toString() != '8369') {
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] Pedido ${pedido.id} - NO es 8369');
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] Estado: "${pedido.estado}" (tipo: ${pedido.estado.runtimeType})');
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] Estado == "2": ${pedido.estado == '2'}');
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] Estado == 2: ${pedido.estado == 2}');
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] observacionesBultos valor: "${pedido.observacionesBultos}"');
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] observacionesBultos tipo: ${pedido.observacionesBultos.runtimeType}');
-                        print(
-                            '🚨 [DEBUG DISCRIMINADO] observacionesBultos length: ${pedido.observacionesBultos?.length ?? 'null'}');
-
-                        // Verificar si el estado es numérico
-                        if (pedido.estado is int) {
-                          print(
-                              '🚨 [DEBUG DISCRIMINADO] Estado es int, comparando con 2: ${pedido.estado == 2}');
-                        } else if (pedido.estado is String) {
-                          print(
-                              '🚨 [DEBUG DISCRIMINADO] Estado es String, comparando con "2": ${pedido.estado == "2"}');
-                        }
-                      } else {
-                        print(
-                            '✅ [DEBUG] Pedido 8369 - Este SÍ debería mostrar la card');
-                      }
-
-                      return const SizedBox.shrink();
-                    })(),
-
-                    // Card de bultos - Solo para pedidos servidos (mostrar incluso si está vacía)
-                    if (pedido.estado.toString() == '2') ...[
-                      const SizedBox(height: 16),
-                      () {
-                        if (pedido.id == 8369) {
-                          print(
-                              '🎯 [DEBUG 8369] Construyendo card de bultos para pedido 8369');
-                          print(
-                              '🎯 [DEBUG 8369] observacionesBultos: ${pedido.observacionesBultos}');
-                        }
-                        return _buildBultosCard(context, pedido);
-                      }(),
-                    ],
                   ],
                 ),
               ),
@@ -787,6 +763,24 @@ class PedidoDetailScreen extends StatelessWidget {
                         : Colors.orange,
                   ),
             ),
+
+            // Botón de reembolso - Solo aparece si el pedido está pagado
+            if (pedido.estadoPago == 'pagado') ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _procesarReembolso(context, pedido),
+                  icon: const Icon(Icons.money),
+                  label: const Text('Procesar reembolso'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -984,6 +978,8 @@ class PedidoDetailScreen extends StatelessWidget {
 }
 
 Widget _buildBultosCard(BuildContext context, Pedido pedido) {
+  print('_buildBultosCard llamado para pedido ${pedido.id}');
+  print('observacionesBultos: "${pedido.observacionesBultos}"');
   return Card(
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -1027,6 +1023,124 @@ Widget _buildBultosCard(BuildContext context, Pedido pedido) {
           ),
         ],
       ),
+    ),
+  );
+}
+
+void _procesarReembolso(BuildContext context, Pedido pedido) {
+  // Obtener el provider
+  final apiPedidosProvider =
+      Provider.of<ApiPedidosProvider>(context, listen: false);
+
+  // Mostrar diálogo de confirmación
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Procesar reembolso'),
+      content: const Text(
+          '¿Está seguro que desea procesar un reembolso para este pedido?'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        TextButton(
+          onPressed: () async {
+            Navigator.pop(context); // Cerrar diálogo
+
+            // Mostrar indicador de carga
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (context) => const Center(
+                child: CircularProgressIndicator(),
+              ),
+            );
+
+            try {
+              // Obtener devoluciones del pedido
+              final devoluciones =
+                  await apiPedidosProvider.getDevolucionesPorPedido(pedido.id);
+
+              // Cerrar diálogo de carga
+              Navigator.pop(context);
+
+              if (devoluciones.isNotEmpty) {
+                // Mostrar detalles de devoluciones existentes
+                _mostrarDetallesDevoluciones(context, devoluciones);
+              } else {
+                // Iniciar nueva devolución
+                _iniciarNuevaDevolucion(context, pedido);
+              }
+            } catch (e) {
+              // Cerrar diálogo de carga
+              Navigator.pop(context);
+
+              // Mostrar error
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Error al procesar reembolso: $e'),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
+          },
+          child: const Text('Confirmar'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _mostrarDetallesDevoluciones(
+    BuildContext context, List<Devolucion> devoluciones) {
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Devoluciones existentes'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: devoluciones.length,
+          itemBuilder: (context, index) {
+            final devolucion = devoluciones[index];
+            return ListTile(
+              title: Text('Devolución #${devolucion.id}'),
+              subtitle: Text(
+                'Importe: €${devolucion.importeDevolucion.toStringAsFixed(2)}\n'
+                'Estado: ${devolucion.estado}\n'
+                'Fecha: ${devolucion.fechaSolicitud.toString().substring(0, 16)}',
+              ),
+              trailing: Icon(
+                devolucion.estado == 'completada'
+                    ? Icons.check_circle
+                    : Icons.pending,
+                color: devolucion.estado == 'completada'
+                    ? Colors.green
+                    : Colors.orange,
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cerrar'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _iniciarNuevaDevolucion(BuildContext context, Pedido pedido) {
+  // Navegar a una pantalla de devolución o mostrar un diálogo para seleccionar productos
+  // Por ahora, simplemente mostraremos un mensaje
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('Funcionalidad de nueva devolución en desarrollo'),
+      backgroundColor: Colors.blue,
     ),
   );
 }

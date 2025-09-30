@@ -35,6 +35,56 @@ class PreparacionPedidoScreen extends StatefulWidget {
       _PreparacionPedidoScreenState();
 }
 
+Widget _buildBultosCard(BuildContext context, Pedido pedido) {
+  print('_buildBultosCard llamado para pedido ${pedido.id}');
+  print('observacionesBultos: "${pedido.observacionesBultos}"');
+  return Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.inventory_2_outlined, color: Colors.blue),
+              const SizedBox(width: 8),
+              Text(
+                'Información de Bultos',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Colors.blue[700],
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.blue[50],
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.blue[200]!),
+            ),
+            child: Text(
+              pedido.observacionesBultos?.isNotEmpty == true
+                  ? pedido.observacionesBultos!
+                  : 'Sin información de bultos registrada',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: pedido.observacionesBultos?.isNotEmpty == true
+                        ? Colors.blue[800]
+                        : Colors.grey[600],
+                    fontStyle: pedido.observacionesBultos?.isNotEmpty == true
+                        ? FontStyle.normal
+                        : FontStyle.italic,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
   MobileScannerController? _scannerController;
   bool _isScanning = false;
@@ -219,6 +269,192 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     });
   }
 
+  void _procesarReembolso(BuildContext context, Pedido pedido) {
+    print('🔴🔴🔴 INICIO _procesarReembolso - pedidoId: ${widget.pedidoId}');
+
+    // Mostrar diálogo de confirmación
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Procesar reembolso'),
+        content: const Text(
+            '¿Está seguro que desea procesar un reembolso para este pedido?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext); // Cerrar diálogo de confirmación
+              _iniciarNuevaDevolucion(
+                  context, pedido); // Llamar con el context de la pantalla
+            },
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _mostrarDetallesDevoluciones(
+      BuildContext context, List<Devolucion> devoluciones) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Devoluciones existentes'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: devoluciones.length,
+            itemBuilder: (context, index) {
+              final devolucion = devoluciones[index];
+              return ListTile(
+                title: Text('Devolución #${devolucion.id}'),
+                subtitle: Text(
+                  'Importe: €${devolucion.importeDevolucion.toStringAsFixed(2)}\n'
+                  'Estado: ${devolucion.estado}\n'
+                  'Fecha: ${devolucion.fechaSolicitud.toString().substring(0, 16)}',
+                ),
+                trailing: Icon(
+                  devolucion.estado == 'completada'
+                      ? Icons.check_circle
+                      : Icons.pending,
+                  color: devolucion.estado == 'completada'
+                      ? Colors.green
+                      : Colors.orange,
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _iniciarNuevaDevolucion(
+      BuildContext context, Pedido pedido) async {
+    print('🔍 INICIO _iniciarNuevaDevolucion - pedidoId: ${pedido.id}');
+
+    final apiPedidosProvider =
+        Provider.of<ApiPedidosProvider>(context, listen: false);
+    print('✅ Provider obtenido correctamente');
+
+    final productosNoDisponibles =
+        pedido.productos.where((p) => p.noEstaDisponible).toList();
+    print(
+        '🔍 Productos no disponibles encontrados: ${productosNoDisponibles.length}');
+
+    if (productosNoDisponibles.isEmpty) {
+      print('⚠️ No hay productos no disponibles');
+      if (context.mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Aviso'),
+            content: const Text(
+                'No hay productos no disponibles para procesar reembolso.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cerrar'),
+              ),
+            ],
+          ),
+        );
+      }
+      print('✅ Diálogo mostrado (no hay productos)');
+      return;
+    }
+
+    double importeDevolucion = 0.0;
+    for (var producto in productosNoDisponibles) {
+      importeDevolucion += producto.subtotal;
+    }
+    final importeEnCentimos = (importeDevolucion * 100).round();
+
+    print('✅ Importe total a devolver: $importeDevolucion €');
+
+    // Show loading dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return const Center(child: CircularProgressIndicator());
+      },
+    );
+
+    try {
+      print('🔍 Llamando al endpoint procesarDevolucion...');
+      print(
+          '📋 Parámetros: pedidoId=${pedido.id}, importeDevolucion=$importeEnCentimos');
+
+      final resultado = await apiPedidosProvider.procesarDevolucion(
+        pedidoId: pedido.id,
+        importeDevolucion: importeEnCentimos,
+        motivo: 'Productos no disponibles durante la preparación',
+      );
+
+      if (context.mounted) Navigator.pop(context); // Pop loading dialog
+
+      print('✅ Respuesta recibida de procesarDevolucion: $resultado');
+
+      if (context.mounted) {
+        String message;
+        String title;
+        if (resultado) {
+          title = 'Reembolso procesado';
+          message = 'El reembolso se ha procesado correctamente.';
+        } else {
+          title = 'Error en la devolución';
+          message = 'Falló el proceso de devolución por un motivo desconocido.';
+        }
+
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cerrar'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) Navigator.pop(context); // Pop loading dialog
+
+      print('❌ Error en procesarDevolucion: $error');
+      if (context.mounted) {
+        // final message = error is ApiException ? error.message : error.toString();
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Error'),
+            content: Text('Error: ${error.toString()}'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cerrar'),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+    print('✅ Fin de _iniciarNuevaDevolucion');
+  }
+
   void _avanzarSiguienteProducto() {
     if (_modoOptimizado && _categoriaFiltrada != null) {
       final pedido = context
@@ -271,8 +507,9 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
     try {
       final provider = Provider.of<ApiPedidosProvider>(context, listen: false);
       // Usar obtenerPedidoPorId en lugar de getPedidoById
-      final pedidoActualizado = await provider.obtenerPedidoPorId(widget.pedidoId);
-  
+      final pedidoActualizado =
+          await provider.obtenerPedidoPorId(widget.pedidoId);
+
       if (pedidoActualizado != null) {
         // No necesitamos actualizar widget.pedido ya que el Consumer
         // se encargará de reflejar los cambios automáticamente
@@ -541,8 +778,17 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            InfoPedidoWidget(pedido: pedido),
+            //InfoPedidoWidget(pedido: pedido),
+            InfoPedidoWidget(
+              pedido: pedido,
+              onProcesarReembolso: _procesarReembolso,
+            ),
+
             ProgresoPreparacionWidget(pedido: pedido),
+
+            // Card de bultos - Mostrar siempre (QUITAR CUALQUIER CONDICIÓN IF)
+            _buildBultosCard(context, pedido),
+            const SizedBox(height: 16),
             CategoriasButtonsWidget(
               pedido: pedido,
               categoriaFiltrada: _categoriaFiltrada,

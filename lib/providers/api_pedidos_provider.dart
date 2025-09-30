@@ -17,6 +17,11 @@ class ApiPedidosProvider with ChangeNotifier {
   bool _isLoadingMore = false; // NUEVO: Para indicar carga de más elementos
   String? _error;
 
+  // NUEVO: Variables para devoluciones
+  List<Devolucion> _devoluciones = [];
+  bool _isLoadingDevoluciones = false;
+  String? _errorDevoluciones;
+
   // Cache de categorías
   Map<int, String> _categoriasCache = {};
   bool _categoriasLoaded = false;
@@ -60,6 +65,11 @@ class ApiPedidosProvider with ChangeNotifier {
   String get busqueda => _busqueda;
   int get totalPedidos =>
       _pedidos.length; // MODIFICADO: Ahora retorna el total cargado
+
+  // Getters de devoluciones
+  List<Devolucion> get devoluciones => _devoluciones;
+  bool get isLoadingDevoluciones => _isLoadingDevoluciones;
+  String? get errorDevoluciones => _errorDevoluciones;
 
   // Estadísticas calculadas
   int get pedidosPreparando =>
@@ -460,6 +470,9 @@ class ApiPedidosProvider with ChangeNotifier {
       } else if (response.containsKey('data') && response['data'] is Map) {
         // Formato con objeto en 'data'
         pedidoData = response['data'] as Map<String, dynamic>;
+      } else if (response.containsKey('pedido') && response['pedido'] is Map) {
+        // Formato con objeto en 'pedido' (nuevo caso)
+        pedidoData = response['pedido'] as Map<String, dynamic>;
       } else if (response.containsKey('id_pedido')) {
         // Formato directo del pedido
         pedidoData = response;
@@ -978,6 +991,8 @@ class ApiPedidosProvider with ChangeNotifier {
     // Debug: log raw observaciones_bultos before decoding
     print(
         '🔍 [DEBUG MAPEO] observaciones_bultos raw: ${pedidoData['observaciones_bultos']}');
+    print('🔍 [DEBUG MAPEO] pedidoData keys: ${pedidoData.keys.toList()}');
+    print('🔍 [DEBUG MAPEO] pedido ID: ${pedidoData['id_pedido']}');
 
     return Pedido(
       id: pedidoId,
@@ -1231,8 +1246,11 @@ class ApiPedidosProvider with ChangeNotifier {
     print(
         '🔍 [DEBUG BULTOS PROVIDER] Type: ${observacionesBultos.runtimeType}');
 
-    if (observacionesBultos == null || observacionesBultos.toString().isEmpty) {
-      print('🔍 [DEBUG BULTOS PROVIDER] Returning null - empty or null input');
+    if (observacionesBultos == null ||
+        observacionesBultos.toString().isEmpty ||
+        observacionesBultos.toString() == 'null') {
+      print(
+          '🔍 [DEBUG BULTOS PROVIDER] Returning null - empty, null input, or string "null"');
       return null;
     }
 
@@ -1309,6 +1327,229 @@ class ApiPedidosProvider with ChangeNotifier {
     }
   }
 
+  // ========================================
+  // MÉTODOS DE DEVOLUCIONES INTEGRADOS
+  // ========================================
+
+  // Procesar devolución de productos
+  Future<bool> procesarDevolucion({
+    required int pedidoId,
+    required int importeDevolucion, // Cambiado a int para recibir céntimos
+    //required List<Map<String, dynamic>> productos,
+    String? motivo,
+  }) async {
+    print(
+        '🔍 INICIO procesarDevolucion - pedidoId: $pedidoId, importe: $importeDevolucion, motivo: $motivo');
+    try {
+      print('🔍 Llamando a _apiService.procesarDevolucion...');
+      final response = await _apiService.procesarDevolucion(
+        pedidoId: pedidoId,
+        importeDevolucion: importeDevolucion,
+        motivo: motivo,
+      );
+      print('✅ Respuesta recibida: $response');
+      print('✅ Tipo de respuesta: ${response.runtimeType}');
+      print('✅ Contenido de respuesta: ${response.toString()}');
+
+      if (response['success'] == true) {
+        print('✅ Devolución procesada con éxito');
+        await obtenerPedidoPorId(pedidoId);
+        return true;
+      } else {
+        // Si la API devuelve un error lógico (success: false)
+        final errorMap = response['error'] as Map<String, dynamic>?;
+        final errorMessage = errorMap?['error_detalle'] ??
+            errorMap?['mensaje'] ??
+            'Error desconocido desde la API';
+        print('❌ La API devolvió un error: $errorMessage');
+        _error = 'Error al procesar devolución: $errorMessage';
+        notifyListeners();
+        return false;
+      }
+    } on ApiException catch (e) {
+      print('❌ Error de API al procesar devolución: ${e.message}');
+      // Extraer el mensaje de error detallado del JSON si está disponible
+      String errorMessage = e.message;
+      _error = 'Error al procesar devolución: $errorMessage';
+      notifyListeners();
+      return false;
+    } catch (e, stackTrace) {
+      print('❌ Error inesperado al procesar devolución: $e');
+      print('❌ Stack trace: $stackTrace');
+      _error = 'Error inesperado: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Consultar devolución específica
+  Future<Map<String, dynamic>?> consultarDevolucion({
+    required int pedidoId,
+    required int devolucionId,
+  }) async {
+    try {
+      final response = await _apiService.consultarDevolucion(
+        pedidoId: pedidoId,
+        devolucionId: devolucionId,
+      );
+      return response['devolucion'];
+    } catch (e) {
+      print('❌ Error al consultar devolución: $e');
+      return null;
+    }
+  }
+
+  // Obtener devoluciones por pedido
+  Future<List<Devolucion>> getDevolucionesPorPedido(int pedidoId) async {
+    try {
+      final response = await _apiService.getDevolucionesPorPedido(pedidoId);
+
+      if (response['success'] == true && response['devoluciones'] != null) {
+        final List<dynamic> devolucionesJson = response['devoluciones'];
+        return devolucionesJson
+            .map((json) => Devolucion.fromJson(json))
+            .toList();
+      }
+
+      return [];
+    } catch (e) {
+      print('❌ Error al obtener devoluciones: $e');
+      return [];
+    }
+  }
+
+  // Obtener historial de devoluciones
+  Future<List<Map<String, dynamic>>> obtenerHistorialDevoluciones(
+      int pedidoId) async {
+    try {
+      final response = await _apiService.obtenerHistorialDevoluciones(pedidoId);
+      return List<Map<String, dynamic>>.from(response['devoluciones'] ?? []);
+    } catch (e) {
+      print('❌ Error al obtener historial de devoluciones: $e');
+      return [];
+    }
+  }
+
+  /// Obtener todas las devoluciones con paginación
+  Future<void> obtenerTodasLasDevoluciones({
+    int page = 1,
+    int limit = 20,
+    String? estado,
+  }) async {
+    try {
+      _isLoadingDevoluciones = true;
+      _errorDevoluciones = null;
+      notifyListeners();
+
+      final response = await _apiService.getHistorialDevoluciones(
+        page: page,
+        limit: limit,
+        estado: estado,
+      );
+
+      if (response['devoluciones'] != null) {
+        _devoluciones = (response['devoluciones'] as List)
+            .map((item) => Devolucion.fromJson(item))
+            .toList();
+      } else if (response['data'] != null) {
+        _devoluciones = (response['data'] as List)
+            .map((item) => Devolucion.fromJson(item))
+            .toList();
+      }
+
+      _isLoadingDevoluciones = false;
+      notifyListeners();
+    } catch (e) {
+      _isLoadingDevoluciones = false;
+      _errorDevoluciones = 'Error al obtener devoluciones: $e';
+      notifyListeners();
+    }
+  }
+
+  /// Obtener devoluciones de un pedido específico
+  Future<List<Devolucion>> obtenerDevolucionesPorPedido(int pedidoId) async {
+    try {
+      final response = await _apiService.getDevolucionesPorPedido(pedidoId);
+
+      List<dynamic>? lista;
+      if (response['devoluciones'] != null) {
+        lista = response['devoluciones'] as List;
+      } else if (response['data'] != null) {
+        lista = response['data'] as List;
+      }
+
+      if (lista != null) {
+        final devolucionesPedido =
+            lista.map((item) => Devolucion.fromJson(item)).toList();
+
+        _actualizarDevolucionesEnLista(devolucionesPedido);
+        notifyListeners();
+
+        return devolucionesPedido;
+      }
+      return [];
+    } catch (e) {
+      _errorDevoluciones = 'Error al obtener devoluciones del pedido: $e';
+      notifyListeners();
+      return [];
+    }
+  }
+
+  // Actualizar estado de devolución
+  Future<bool> actualizarEstadoDevolucion({
+    required int pedidoId,
+    required int devolucionId,
+    required String nuevoEstado,
+  }) async {
+    try {
+      final response = await _apiService.actualizarEstadoDevolucion(
+        pedidoId: pedidoId,
+        devolucionId: devolucionId,
+        nuevoEstado: nuevoEstado,
+      );
+      return response['success'] == true;
+    } catch (e) {
+      print('❌ Error al actualizar estado de devolución: $e');
+      return false;
+    }
+  }
+
+  /// Verificar si un pedido tiene devoluciones
+  bool tieneDevoluciones(int pedidoId) {
+    return _devoluciones.any((d) => d.pedidoId == pedidoId);
+  }
+
+  /// Verificar si un pedido tiene devoluciones pendientes
+  bool tieneDevolucionesPendientes(int pedidoId) {
+    return _devoluciones.any((d) => d.pedidoId == pedidoId && d.esPendiente);
+  }
+
+  /// Calcular total devuelto para un pedido
+  double getTotalDevueltoPorPedido(int pedidoId) {
+    return _devoluciones
+        .where((d) => d.pedidoId == pedidoId && d.esCompletada)
+        .fold(0.0, (sum, d) => sum + d.importeDevolucion);
+  }
+
+  /// Método privado para actualizar devoluciones en la lista principal
+  void _actualizarDevolucionesEnLista(List<Devolucion> nuevasDevoluciones) {
+    for (final nuevaDevolucion in nuevasDevoluciones) {
+      final index = _devoluciones.indexWhere((d) => d.id == nuevaDevolucion.id);
+      if (index != -1) {
+        _devoluciones[index] = nuevaDevolucion;
+      } else {
+        _devoluciones.add(nuevaDevolucion);
+      }
+    }
+  }
+
+  /// Limpiar datos de devoluciones
+  void limpiarDevoluciones() {
+    _devoluciones.clear();
+    _errorDevoluciones = null;
+    notifyListeners();
+  }
+
   // Método para establecer manualmente el estado de loading
   void setLoading(bool loading) {
     _isLoading = loading;
@@ -1322,4 +1563,123 @@ class ApiPedidosProvider with ChangeNotifier {
     _limpiarCache();
     super.dispose();
   }
+}
+
+// ========================================
+// MODELOS DE DEVOLUCIONES INTEGRADOS
+// ========================================
+
+/// Modelo para producto no disponible
+class ProductoNoDisponible {
+  final int id;
+  final String nombre;
+  final double precio;
+  final int cantidad;
+  final String? motivo;
+
+  ProductoNoDisponible({
+    required this.id,
+    required this.nombre,
+    required this.precio,
+    required this.cantidad,
+    this.motivo,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nombre': nombre,
+        'precio': precio,
+        'cantidad': cantidad,
+        'motivo': motivo,
+      };
+
+  factory ProductoNoDisponible.fromJson(Map<String, dynamic> json) =>
+      ProductoNoDisponible(
+        id: json['id'],
+        nombre: json['nombre'],
+        precio: (json['precio'] is int)
+            ? (json['precio'] as int).toDouble()
+            : json['precio'].toDouble(),
+        cantidad: json['cantidad'],
+        motivo: json['motivo'],
+      );
+}
+
+/// Modelo para devolución
+class Devolucion {
+  final int id;
+  final int pedidoId;
+  final double importeOriginal;
+  final double importeDevolucion;
+  final List<ProductoNoDisponible> productosNoDisponibles;
+  final String estado;
+  final String? referenciaDevolucion;
+  final DateTime fechaSolicitud;
+  final DateTime? fechaProcesamiento;
+  final String? observaciones;
+
+  Devolucion({
+    required this.id,
+    required this.pedidoId,
+    required this.importeOriginal,
+    required this.importeDevolucion,
+    required this.productosNoDisponibles,
+    required this.estado,
+    this.referenciaDevolucion,
+    required this.fechaSolicitud,
+    this.fechaProcesamiento,
+    this.observaciones,
+  });
+
+  factory Devolucion.fromJson(Map<String, dynamic> json) {
+    final List<dynamic> productosJson =
+        json['productos_no_disponibles'] is String
+            ? jsonDecode(json['productos_no_disponibles'])
+            : (json['productos_no_disponibles'] ?? []);
+
+    return Devolucion(
+      id: json['id'],
+      pedidoId: json['pedido_id'],
+      importeOriginal: (json['importe_original'] is int)
+          ? (json['importe_original'] as int).toDouble()
+          : json['importe_original'].toDouble(),
+      importeDevolucion: (json['importe_devolucion'] is int)
+          ? (json['importe_devolucion'] as int).toDouble()
+          : json['importe_devolucion'].toDouble(),
+      productosNoDisponibles: (productosJson as List)
+          .map((p) => ProductoNoDisponible.fromJson(
+              p is Map<String, dynamic> ? p : Map<String, dynamic>.from(p)))
+          .toList(),
+      estado: json['estado'],
+      referenciaDevolucion: json['referencia_devolucion'],
+      fechaSolicitud: DateTime.parse(json['fecha_solicitud']),
+      fechaProcesamiento: json['fecha_procesamiento'] != null
+          ? DateTime.parse(json['fecha_procesamiento'])
+          : null,
+      observaciones: json['observaciones'],
+    );
+  }
+
+  String get estadoTexto {
+    switch (estado) {
+      case 'pendiente':
+        return 'Pendiente';
+      case 'procesando':
+        return 'Procesando';
+      case 'completada':
+        return 'Completada';
+      case 'fallida':
+        return 'Fallida';
+      case 'cancelada':
+        return 'Cancelada';
+      default:
+        return 'Desconocido';
+    }
+  }
+
+  bool get esPendiente => estado == 'pendiente';
+  bool get esProcesando => estado == 'procesando';
+  bool get esCompletada => estado == 'completada';
+  bool get esFallida => estado == 'fallida';
+  bool get esCancelada => estado == 'cancelada';
 }
