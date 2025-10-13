@@ -10,6 +10,14 @@ String? _intToString(dynamic value) {
   return value.toString();
 }
 
+// Conversor no nulo: siempre devuelve String
+String _toStringNonNull(dynamic value) {
+  if (value == null) return '';
+  if (value is String) return value;
+  if (value is int) return value.toString();
+  return value.toString();
+}
+
 @JsonSerializable()
 class Pedido {
   final int id;
@@ -146,9 +154,11 @@ class Pedido {
 
 @JsonSerializable()
 class Cliente {
+  @JsonKey(fromJson: _toStringNonNull)
   final String id;
   final String nombre;
   final String email;
+  @JsonKey(fromJson: _toStringNonNull)
   final String telefono;
   final DireccionEntrega? direccionEntrega;
   final Tienda? tienda;
@@ -171,6 +181,7 @@ class Cliente {
 class DireccionEntrega {
   final String calle;
   final String ciudad;
+  @JsonKey(fromJson: _toStringNonNull)
   final String codigoPostal;
   final String provincia;
   final String pais;

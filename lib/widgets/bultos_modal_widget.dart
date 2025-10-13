@@ -105,6 +105,7 @@ class _BultosModalWidgetState extends State<BultosModalWidget> {
         _parsearFormatoJSON(observaciones);
       }
     }
+    // No se realiza pre-rellenado si no hay observaciones, los contadores inician en 0.
   }
 
   void _parsearFormatoJSON(String rawData) {

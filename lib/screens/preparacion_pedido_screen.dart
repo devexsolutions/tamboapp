@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tambo_admin/models/devoluion.dart';
+
 import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../theme/app_theme.dart';
@@ -14,7 +15,6 @@ import '../widgets/preparacion_pedido/info_pedido_widget.dart';
 import '../widgets/preparacion_pedido/progreso_preparacion_widget.dart';
 import '../utils/permissions_helper.dart';
 import '../utils/preparacion_utils.dart';
-import 'diagnostico_permisos_screen.dart';
 import '../services/preparacion_persistence_service.dart';
 import '../models/preparacion_estado.dart';
 import '../services/barcode_listener_service.dart';
@@ -68,6 +68,7 @@ Widget _buildBultosCard(BuildContext context, Pedido pedido) {
             child: Text(
               pedido.observacionesBultos?.isNotEmpty == true
                   ? pedido.observacionesBultos!
+                      .replaceAll(RegExp(r'<br ?/?>'), '  ')
                   : 'Sin información de bultos registrada',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: pedido.observacionesBultos?.isNotEmpty == true
@@ -617,6 +618,51 @@ class _PreparacionPedidoScreenState extends State<PreparacionPedidoScreen> {
       final bultosGuardados = await BultosModalWidget.mostrar(context, pedido);
 
       if (bultosGuardados == true) {
+        // Recargar el pedido para obtener las observaciones de bultos actualizadas
+        final pedidoActualizado =
+            await provider.obtenerPedidoPorId(widget.pedidoId);
+
+        if (pedidoActualizado == null) {
+          if (mounted) {
+            showDialog(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Error'),
+                content: const Text(
+                    'No se pudo obtener la información del pedido actualizado.'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Aceptar'),
+                  ),
+                ],
+              ),
+            );
+          }
+          return;
+        }
+
+        if (pedidoActualizado.observacionesBultos == null ||
+            pedidoActualizado.observacionesBultos!.trim().isEmpty) {
+          if (mounted) {
+            showDialog(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Información requerida'),
+                content: const Text(
+                    'Debes completar la información de los bultos (observaciones) para poder finalizar la preparación.'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Entendido'),
+                  ),
+                ],
+              ),
+            );
+          }
+          return; // Detener la ejecución
+        }
+
         // Solo completar si se guardaron los bultos exitosamente
         await provider.actualizarEstadoPedido(
             widget.pedidoId, 'listo_recogida');

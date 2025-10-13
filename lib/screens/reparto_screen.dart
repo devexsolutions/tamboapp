@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:tambo_admin/screens/reparto_mapa_screen.dart';
 import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../theme/app_theme.dart';
 import '../widgets/pedido_card.dart';
+import 'reparto_detalle_screen.dart';
 
 class RepartoScreen extends StatefulWidget {
-  const RepartoScreen({super.key});
+  const RepartoScreen({Key? key}) : super(key: key);
 
   @override
   State<RepartoScreen> createState() => _RepartoScreenState();
@@ -17,11 +19,30 @@ class _RepartoScreenState extends State<RepartoScreen> {
   String _filtroSeleccionado = 'todos';
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final provider = context.read<ApiPedidosProvider>();
+      // Limpiar filtros y búsqueda al entrar
+      provider.limpiarFiltros();
+      // Usar lista sin filtros para decidir si recargar
+      if (provider.totalPedidos == 0) {
+        await provider.cargarPedidos(refresh: true);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gestión de Reparto'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.map),
+            tooltip: 'Ver mapa',
+            onPressed: _abrirMapa,
+          ),
           PopupMenuButton<String>(
             onSelected: (value) {
               setState(() {
@@ -34,15 +55,15 @@ class _RepartoScreenState extends State<RepartoScreen> {
                 child: Text('Todos los pedidos'),
               ),
               const PopupMenuItem(
-                value: 'listo_recogida',
+                value: '2',
                 child: Text('Listos para recogida'),
               ),
               const PopupMenuItem(
-                value: 'en_reparto',
+                value: '8',
                 child: Text('En reparto'),
               ),
               const PopupMenuItem(
-                value: 'entregado',
+                value: '9',
                 child: Text('Entregados'),
               ),
             ],
@@ -86,7 +107,9 @@ class _RepartoScreenState extends State<RepartoScreen> {
             );
           }
 
-          final pedidosReparto = _obtenerPedidosReparto(provider.pedidos);
+          // CORREGIDO: base estable de reparto activos (2/8, excluye entregados)
+          final baseReparto = provider.pedidosActivosReparto;
+          final pedidosReparto = _obtenerPedidosReparto(baseReparto);
 
           if (pedidosReparto.isEmpty) {
             return Center(
@@ -147,29 +170,20 @@ class _RepartoScreenState extends State<RepartoScreen> {
   }
 
   List<Pedido> _obtenerPedidosReparto(List<Pedido> pedidos) {
-    final pedidosBase = pedidos.where((pedido) {
-      return pedido.estado == 'listo_recogida' ||
-          pedido.estado == 'en_reparto' ||
-          pedido.estado == 'entregado';
-    }).toList();
-
+    // Ya viene filtrada a 2/8 y sin entregados; aplicar filtro de menú si procede
     if (_filtroSeleccionado == 'todos') {
-      return pedidosBase;
+      return pedidos;
     }
-
-    return pedidosBase
-        .where((pedido) => pedido.estado == _filtroSeleccionado)
-        .toList();
+    return pedidos.where((pedido) => pedido.estado == _filtroSeleccionado).toList();
   }
 
   Widget _buildEstadisticasReparto(List<Pedido> pedidos) {
-    final listosRecogida =
-        pedidos.where((p) => p.estado == 'listo_recogida').length;
-    final enReparto = pedidos.where((p) => p.estado == 'en_reparto').length;
-    final entregados = pedidos.where((p) => p.estado == 'entregado').length;
+    final listosRecogida = pedidos.where((p) => p.estado == '2').length;
+    final enReparto = pedidos.where((p) => p.estado == '8').length;
+    final entregados = pedidos.where((p) => p.estado == '9').length;
 
     return Container(
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
       child: Row(
         children: [
           Expanded(
@@ -180,7 +194,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
               Icons.inventory,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
           Expanded(
             child: _buildEstadisticaCard(
               'En reparto',
@@ -189,7 +203,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
               Icons.local_shipping,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
           Expanded(
             child: _buildEstadisticaCard(
               'Entregados',
@@ -205,98 +219,66 @@ class _RepartoScreenState extends State<RepartoScreen> {
 
   Widget _buildEstadisticaCard(
       String titulo, String valor, Color color, IconData icono) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
-            spreadRadius: 1,
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Icon(icono, color: color, size: 24),
-          const SizedBox(height: 8),
-          Text(
-            valor,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Icon(icono, color: color, size: 32),
+            const SizedBox(height: 8),
+            Text(
+              valor,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
             ),
-          ),
-          Text(
-            titulo,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.grey,
+            Text(
+              titulo,
+              style: const TextStyle(fontSize: 12),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   void _mostrarDetalleReparto(BuildContext context, Pedido pedido) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        maxChildSize: 0.9,
-        minChildSize: 0.5,
-        builder: (context, scrollController) {
-          return Container(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Handle del modal
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[300],
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                // Título
-                Text(
-                  'Pedido ${pedido.id}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 16),
-                // Contenido scrolleable
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: scrollController,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildInfoCliente(context, pedido),
-                        const SizedBox(height: 16),
-                        _buildInfoEntrega(context, pedido),
-                        const SizedBox(height: 16),
-                        _buildAccionesReparto(context, pedido),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
+    print(
+        '🔍 Intentando navegar a RepartoDetalleScreen para pedido ${pedido.id}');
+    print('📋 Estado del pedido: ${pedido.estado}');
+    print('👤 Cliente: ${pedido.clienteObj?.nombre ?? pedido.cliente}');
+
+    try {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) {
+            print('🏗️ Construyendo RepartoDetalleScreen...');
+            return RepartoDetalleScreen(pedido: pedido);
+          },
+        ),
+      ).then((value) {
+        print('✅ Navegación completada exitosamente');
+      }).catchError((error) {
+        print('❌ Error en navegación: $error');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al abrir detalle: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      });
+    } catch (e) {
+      print('💥 Error al intentar navegar: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al abrir detalle del pedido: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   Widget _buildInfoCliente(BuildContext context, Pedido pedido) {
@@ -390,7 +372,8 @@ class _RepartoScreenState extends State<RepartoScreen> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 16),
-            if (pedido.estado == 'listo_recogida') ...[
+            if (pedido.estado == '2') ...[
+              // CORREGIDO: Estado numérico
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
@@ -403,7 +386,8 @@ class _RepartoScreenState extends State<RepartoScreen> {
                 ),
               ),
             ],
-            if (pedido.estado == 'en_reparto') ...[
+            if (pedido.estado == '8') ...[
+              // CORREGIDO: Estado numérico
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
@@ -445,7 +429,8 @@ class _RepartoScreenState extends State<RepartoScreen> {
 
   void _iniciarReparto(BuildContext context, Pedido pedido) {
     final provider = Provider.of<ApiPedidosProvider>(context, listen: false);
-    provider.actualizarEstadoPedido(pedido.id, 'en_reparto');
+    provider.actualizarEstadoPedido(
+        pedido.id, '8'); // CORREGIDO: Estado numérico
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -471,7 +456,8 @@ class _RepartoScreenState extends State<RepartoScreen> {
             onPressed: () {
               final provider =
                   Provider.of<ApiPedidosProvider>(context, listen: false);
-              provider.actualizarEstadoPedido(pedido.id, 'entregado');
+              provider.actualizarEstadoPedido(
+                  pedido.id, '9'); // CORREGIDO: Estado numérico
               Navigator.pop(context);
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
@@ -533,6 +519,13 @@ class _RepartoScreenState extends State<RepartoScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _abrirMapa() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const RepartoMapaScreen()),
     );
   }
 

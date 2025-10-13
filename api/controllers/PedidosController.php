@@ -93,13 +93,29 @@ class PedidosController {
             }
 
             $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
-
-            // Consulta principal adaptada con envíos y franjas
+            // Consulta principal adaptada con envíos y franjas - CORRIGIENDO JOIN con direcciones
             $sql = "
                 SELECT 
                     e.id_envio,
                     p.id_pedido,
-                    CONCAT(c.nombre, ' ', c.apellidos) AS nombre_cliente,                    
+                    CONCAT(c.nombre, ' ', c.apellidos) AS nombre_cliente,
+                    c.id_cliente,
+                    c.nombre,
+                    c.apellidos,
+                    c.email,
+                    c.telefono AS telefono_cliente,
+                    d.telefono AS telefono_direccion,
+                    d.empresa,
+                    d.tipo_via,
+                    d.nombre_via,
+                    d.num,
+                    d.piso,
+                    d.puerta,
+                    d.escalera,
+                    d.urbanizacion,
+                    d.bloque,
+                    d.localidad,
+                    d.codigo_postal,
                     p.fecha_entrega,
                     p.franja_entrega,
                     f.inicio AS hora_inicio,
@@ -121,9 +137,19 @@ class PedidosController {
                 FROM azu_envios AS e
                 JOIN azu_pedidos AS p ON e.id_pedido = p.id_pedido
                 JOIN azu_clientes AS c ON p.id_cliente = c.id_cliente
+                LEFT JOIN (
+                    SELECT d1.* 
+                    FROM azu_direcciones d1
+                    WHERE d1.id_direccion = (
+                        SELECT MIN(d2.id_direccion) 
+                        FROM azu_direcciones d2 
+                        WHERE d2.id_cliente = d1.id_cliente
+                    )
+                ) AS d ON c.id_cliente = d.id_cliente
                 LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id
                 $where_clause
-                ORDER BY e.id_envio DESC                
+                ORDER BY e.id_envio DESC
+                LIMIT $limit OFFSET $offset               
             ";
 
             $stmt = $this->db->prepare($sql);
@@ -132,8 +158,9 @@ class PedidosController {
 
             // Procesar los resultados para formatear las franjas horarias
             foreach ($pedidos as &$pedido) {
-				// AGREGADO: Convertir estado a string para consistencia
-				$pedido['estado'] = (string)$pedido['estado'];
+                // AGREGADO: Convertir estado a string para consistencia
+                $pedido['estado'] = (string)$pedido['estado'];
+                
                 // Formatear franja horaria
                 if (!empty($pedido['fecha_entrega']) && $pedido['franja_entrega'] !== null) {
                     $fecha_fmt = date('d-m-Y', strtotime($pedido['fecha_entrega']));
@@ -149,17 +176,42 @@ class PedidosController {
                     $pedido['franja'] = '';
                 }
 
+                // CORREGIDO: Estructurar el objeto clienteObj con campos de azu_direcciones
+                $pedido['clienteObj'] = [
+                    'id' => (string)$pedido['id_cliente'],
+                    'nombre' => trim(($pedido['nombre'] ?? '') . ' ' . ($pedido['apellidos'] ?? '')),
+                    'email' => $pedido['email'] ?? '',
+                    'telefono' => $pedido['telefono_direccion'] ?? $pedido['telefono_cliente'] ?? '',
+                    'direccionEntrega' => [
+                        'direccion' => trim(($pedido['tipo_via'] ?? '') . ' ' . ($pedido['nombre_via'] ?? '') . ' ' . ($pedido['num'] ?? '')),
+                        'ciudad' => $pedido['localidad'] ?? '',
+                        'codigoPostal' => (string)($pedido['codigo_postal'] ?? ''),
+                        'provincia' => '', // No disponible en azu_direcciones
+                        'piso' => $pedido['piso'] ?? '',
+                        'puerta' => $pedido['puerta'] ?? '',
+                        'escalera' => $pedido['escalera'] ?? '',
+                        'bloque' => $pedido['bloque'] ?? '',
+                        'urbanizacion' => $pedido['urbanizacion'] ?? ''
+                    ]
+                ];
+
                 // Eliminar campos intermedios
                 unset($pedido['fecha_entrega'], $pedido['franja_entrega'], $pedido['hora_inicio'], $pedido['hora_fin']);
+                // CORREGIDO: Limpiar campos de direcciones
+                unset($pedido['id_cliente'], $pedido['nombre'], $pedido['apellidos'], $pedido['email'], 
+                      $pedido['telefono_cliente'], $pedido['telefono_direccion'], $pedido['empresa'],
+                      $pedido['tipo_via'], $pedido['nombre_via'], $pedido['num'], $pedido['piso'],
+                      $pedido['puerta'], $pedido['escalera'], $pedido['urbanizacion'], $pedido['bloque'],
+                      $pedido['localidad'], $pedido['codigo_postal']);
 
                 // Obtener productos para cada pedido
                 $pedido['productos'] = $this->getProductosPedido($pedido['id_pedido']);
                 $pedido['resumen'] = $this->getResumenPedido($pedido['id_pedido']);
             }
 
-            // Contar total de envíos
+            // Contar total de envíos - CORRIGIENDO para evitar duplicados
             $count_sql = "
-                SELECT COUNT(*) as total
+                SELECT COUNT(DISTINCT e.id_envio) as total
                 FROM azu_envios AS e
                 JOIN azu_pedidos AS p ON e.id_pedido = p.id_pedido
                 JOIN azu_clientes AS c ON p.id_cliente = c.id_cliente
@@ -369,37 +421,47 @@ class PedidosController {
             
             $sql = "
                 SELECT 
-                    p.*,
-                    c.id_cliente,
-                    c.nombre,
-                    c.apellidos,
-                    c.email,
-                    c.telefono,
-                    CONCAT(c.nombre, ' ', c.apellidos) as nombre_cliente,
-                    p.observaciones_bultos,
-                    p.franja_entrega,
-                    f.inicio AS hora_inicio,
-                    f.fin AS hora_fin
-                FROM azu_pedidos p
-                JOIN azu_clientes c ON p.id_cliente = c.id_cliente
-                LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id
-                WHERE p.id_pedido = ?
+                    p.*, 
+                    c.id_cliente, 
+                    c.nombre, 
+                    c.apellidos, 
+                    c.email, 
+                    c.telefono as telefono_cliente, 
+                    c.direccion, 
+                    c.ciudad, 
+                    c.codigo_postal, 
+                    c.provincia, 
+                    CONCAT(c.nombre, ' ', c.apellidos) as nombre_cliente, 
+                    p.observaciones_bultos, 
+                    p.franja_entrega, 
+                    f.inicio AS hora_inicio, 
+                    f.fin AS hora_fin,
+                    -- Campos de azu_direcciones
+                    d.telefono as telefono_direccion,
+                    d.empresa,
+                    d.tipo_via,
+                    d.nombre_via,
+                    d.num,
+                    d.piso,
+                    d.puerta,
+                    d.escalera,
+                    d.urbanizacion,
+                    d.bloque,
+                    d.localidad,
+                    d.codigo_postal as codigo_postal_direccion
+                FROM azu_pedidos p 
+                JOIN azu_clientes c ON p.id_cliente = c.id_cliente 
+                LEFT JOIN azu_franjas AS f ON p.franja_entrega = f.id 
+                LEFT JOIN azu_direcciones d ON c.id_cliente = d.id_cliente
+                WHERE p.id_pedido = ? 
             ";
-    
+
             $stmt = $this->db->prepare($sql);
             $stmt->execute([$id]);
             $pedido = $stmt->fetch(PDO::FETCH_ASSOC);
             
             // LOG: Verificar si se encontró el pedido
             error_log("[DEBUG] Pedido encontrado: " . ($pedido ? 'SÍ' : 'NO'));
-            
-            // LOG: Verificar específicamente el campo observaciones_bultos
-            if ($pedido) {
-                error_log("[DEBUG] observaciones_bultos RAW: " . var_export($pedido['observaciones_bultos'], true));
-                error_log("[DEBUG] observaciones_bultos TYPE: " . gettype($pedido['observaciones_bultos']));
-                error_log("[DEBUG] observaciones_bultos IS_NULL: " . (is_null($pedido['observaciones_bultos']) ? 'TRUE' : 'FALSE'));
-                error_log("[DEBUG] observaciones_bultos LENGTH: " . (is_string($pedido['observaciones_bultos']) ? strlen($pedido['observaciones_bultos']) : 'N/A'));
-            }
             
             if (!$pedido) {
                 error_log("[ERROR] Pedido $id no encontrado en la base de datos");
@@ -421,34 +483,95 @@ class PedidosController {
                 $pedido['franja'] = '';
             }
             
-            // LOG: Verificar datos específicos del cliente
+            // LOG: Verificar datos específicos del cliente y dirección
             error_log("[DEBUG] ID del pedido en BD: " . ($pedido['id_pedido'] ?? 'NULL'));
             error_log("[DEBUG] ID del cliente en pedido: " . ($pedido['id_cliente'] ?? 'NULL'));
             error_log("[DEBUG] Nombre del cliente: " . ($pedido['nombre'] ?? 'NULL'));
             error_log("[DEBUG] Apellidos del cliente: " . ($pedido['apellidos'] ?? 'NULL'));
             error_log("[DEBUG] Email del cliente: " . ($pedido['email'] ?? 'NULL'));
-            error_log("[DEBUG] Teléfono del cliente: " . ($pedido['telefono'] ?? 'NULL'));
+            error_log("[DEBUG] Teléfono del cliente: " . ($pedido['telefono_cliente'] ?? 'NULL'));
+            error_log("[DEBUG] Teléfono dirección: " . ($pedido['telefono_direccion'] ?? 'NULL'));
+            error_log("[DEBUG] Empresa: " . ($pedido['empresa'] ?? 'NULL'));
+            error_log("[DEBUG] Tipo vía: " . ($pedido['tipo_via'] ?? 'NULL'));
+            error_log("[DEBUG] Nombre vía: " . ($pedido['nombre_via'] ?? 'NULL'));
+            error_log("[DEBUG] Número: " . ($pedido['num'] ?? 'NULL'));
+            error_log("[DEBUG] Localidad: " . ($pedido['localidad'] ?? 'NULL'));
+            error_log("[DEBUG] Código postal dirección: " . ($pedido['codigo_postal_direccion'] ?? 'NULL'));
             
-            // Verificar si existe el cliente por separado
-            $sqlCliente = "SELECT * FROM azu_clientes WHERE id_cliente = ?";
-            $stmtCliente = $this->db->prepare($sqlCliente);
-            $stmtCliente->execute([$pedido['id_cliente']]);
-            $cliente = $stmtCliente->fetch(PDO::FETCH_ASSOC);
+            // Construir dirección completa
+            $direccionCompleta = '';
+            $direccionPartes = [];
             
-            error_log("[DEBUG] Cliente encontrado por separado: " . ($cliente ? 'SÍ' : 'NO'));
-            if ($cliente) {
-                error_log("[DEBUG] Datos del cliente separado: " . json_encode($cliente));
+            if (!empty($pedido['tipo_via']) && !empty($pedido['nombre_via'])) {
+                $direccionPartes[] = trim($pedido['tipo_via'] . ' ' . $pedido['nombre_via']);
             }
-    
-            // Asegurar que los campos del cliente estén presentes
-            if (!isset($pedido['id_cliente']) || !isset($pedido['nombre']) || !isset($pedido['apellidos'])) {
-                error_log("[ERROR] Campos de cliente faltantes en pedido $id");
-                error_log("[ERROR] Datos del pedido completo: " . json_encode($pedido));
+            
+            if (!empty($pedido['num'])) {
+                $direccionPartes[] = 'nº ' . $pedido['num'];
             }
+            
+            if (!empty($pedido['piso'])) {
+                $direccionPartes[] = $pedido['piso'] . 'º';
+            }
+            
+            if (!empty($pedido['puerta'])) {
+                $direccionPartes[] = 'puerta ' . $pedido['puerta'];
+            }
+            
+            if (!empty($pedido['escalera'])) {
+                $direccionPartes[] = 'escalera ' . $pedido['escalera'];
+            }
+            
+            if (!empty($pedido['bloque'])) {
+                $direccionPartes[] = 'bloque ' . $pedido['bloque'];
+            }
+            
+            if (!empty($pedido['urbanizacion'])) {
+                $direccionPartes[] = $pedido['urbanizacion'];
+            }
+            
+            $direccionCompleta = implode(', ', $direccionPartes);
+            
+            if (!empty($pedido['localidad'])) {
+                $direccionCompleta .= (!empty($direccionCompleta) ? ', ' : '') . $pedido['localidad'];
+            }
+            
+            if (!empty($pedido['codigo_postal_direccion'])) {
+                $direccionCompleta .= (!empty($direccionCompleta) ? ', ' : '') . $pedido['codigo_postal_direccion'];
+            }
+            
+            // LOG: Verificar dirección construida
+            error_log("[DEBUG] Dirección completa construida: " . $direccionCompleta);
+            
+            // Estructurar el objeto clienteObj correctamente con información completa
+            $pedido['clienteObj'] = [
+                'id' => (string)$pedido['id_cliente'],
+                'nombre' => trim(($pedido['nombre'] ?? '') . ' ' . ($pedido['apellidos'] ?? '')),
+                'email' => $pedido['email'] ?? '',
+                'telefono' => $pedido['telefono_direccion'] ?? $pedido['telefono_cliente'] ?? '',
+                'direccionEntrega' => [
+                    'calle' => $direccionCompleta,
+                    'ciudad' => $pedido['localidad'] ?? $pedido['ciudad'] ?? '',
+                    'codigoPostal' => $pedido['codigo_postal_direccion'] ?? $pedido['codigo_postal'] ?? '',
+                    'provincia' => $pedido['provincia'] ?? '',
+                    'pais' => 'España',
+                    'instrucciones' => null, // Puedes agregar este campo a azu_direcciones si es necesario
+                    'direccionCompleta' => $direccionCompleta
+                ]
+            ];
+            
+            // LOG: Verificar el objeto clienteObj estructurado
+            error_log("[DEBUG] clienteObj estructurado: " . json_encode($pedido['clienteObj']));
 
-            // Limpiar campos temporales
+            // Limpiar campos temporales y duplicados
             unset($pedido['fecha_entrega'], $pedido['franja_entrega'], $pedido['hora_inicio'], $pedido['hora_fin']);
-    
+            unset($pedido['id_cliente'], $pedido['nombre'], $pedido['apellidos'], $pedido['email']);
+            unset($pedido['telefono_cliente'], $pedido['telefono_direccion'], $pedido['empresa']);
+            unset($pedido['tipo_via'], $pedido['nombre_via'], $pedido['num'], $pedido['piso']);
+            unset($pedido['puerta'], $pedido['escalera'], $pedido['urbanizacion'], $pedido['bloque']);
+            unset($pedido['localidad'], $pedido['codigo_postal_direccion'], $pedido['direccion']);
+            unset($pedido['ciudad'], $pedido['codigo_postal'], $pedido['provincia']);
+
             $pedido['productos'] = $this->getProductosPedido($id);
             $pedido['resumen'] = $this->getResumenPedido($id);
             
@@ -456,7 +579,7 @@ class PedidosController {
             error_log("[DEBUG] Datos del pedido antes de enviar: " . json_encode($pedido));
             
             jsonResponse($pedido);
-    
+
         } catch (Exception $e) {
             error_log("[ERROR] Error en getPedidoById: " . $e->getMessage());
             errorResponse('Error interno del servidor', 500);

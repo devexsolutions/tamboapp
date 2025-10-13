@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:tambo_admin/models/devoluion.dart';
+
 import 'dart:async'; // NUEVO: Para Timer
 import 'dart:convert';
 import '../models/pedido.dart';
@@ -55,16 +57,45 @@ class ApiPedidosProvider with ChangeNotifier {
   // Getters
   List<Pedido> get pedidos => _pedidosFiltrados;
   bool get isLoading => _isLoading;
-  bool get isLoadingMore => _isLoadingMore; // NUEVO
-  bool get hasMoreData => _hasMoreData; // NUEVO
-  bool get allDataLoaded => _allDataLoaded; // NUEVO
+  bool get isLoadingMore => _isLoadingMore;
+  bool get hasMoreData => _hasMoreData;
+  bool get allDataLoaded => _allDataLoaded;
   String? get error => _error;
   String get filtroEstado => _filtroEstado;
   String get filtroTipoEntrega => _filtroTipoEntrega;
   String get filtroFranjaHoraria => _filtroFranjaHoraria;
   String get busqueda => _busqueda;
-  int get totalPedidos =>
-      _pedidos.length; // MODIFICADO: Ahora retorna el total cargado
+  int get totalPedidos => _pedidosOriginales.length;
+
+  // NUEVO: base estable independientemente de búsqueda/filtros
+  List<Pedido> get pedidosBase =>
+      _pedidosOriginales.isNotEmpty ? _pedidosOriginales : _pedidos;
+
+  // NUEVO: lista estable de pedidos activos para reparto (2/8, excluye entregados)
+  List<Pedido> get pedidosActivosReparto {
+    return pedidosBase.where((pedido) {
+      final estado = pedido.estado.toLowerCase();
+      final esListo = pedido.estado == '2' || estado == 'listo_recogida';
+      final esEnReparto = pedido.estado == '8' || estado == 'en_reparto';
+      final esEntregado = pedido.estado == '9' || estado == 'entregado';
+      return (esListo || esEnReparto) && !esEntregado;
+    }).toList();
+  }
+
+  // NUEVO: base estable independientemente de búsqueda/filtros
+  // Getter ya definido más arriba; se elimina duplicado
+  //   pedidosBase;
+
+  // NUEVO: lista estable de pedidos activos para reparto (2/8, excluye entregados)
+  /* List<Pedido> get pedidosActivosReparto {
+    return pedidosBase.where((pedido) {
+      final estado = pedido.estado.toLowerCase();
+      final esListo = pedido.estado == '2' || estado == 'listo_recogida';
+      final esEnReparto = pedido.estado == '8' || estado == 'en_reparto';
+      final esEntregado = pedido.estado == '9' || estado == 'entregado';
+      return (esListo || esEnReparto) && !esEntregado;
+    }).toList();
+  }*/
 
   // Getters de devoluciones
   List<Devolucion> get devoluciones => _devoluciones;
@@ -220,30 +251,27 @@ class ApiPedidosProvider with ChangeNotifier {
   // ✅ REEMPLAZAR método buscarPedidos con versión optimizada
   Future<void> buscarPedidos(String query) async {
     _busqueda = query;
-
-    // Cancelar timer anterior si existe
     _debounceTimer?.cancel();
 
     if (query.isEmpty) {
-      await cargarPedidos(refresh: true);
-      return;
-    }
-
-    // Para consultas cortas, usar filtrado local instantáneo
-    if (query.length < _minSearchLength && _pedidosOriginales.isNotEmpty) {
-      _filtrarLocalmente(query);
-      return;
-    }
-
-    // Verificar caché para consultas largas
-    if (_isCacheValid() && _searchCache.containsKey(query)) {
-      _pedidos = List.from(_searchCache[query]!);
+      _busqueda = '';
+      _pedidosFiltrados = List.from(_pedidosOriginales);
       _aplicarFiltros();
       notifyListeners();
       return;
     }
 
-    // Aplicar debouncing para búsquedas en servidor
+    if (query.length < _minSearchLength && _pedidosOriginales.isNotEmpty) {
+      _filtrarLocalmente(query);
+      return;
+    }
+
+    if (_isCacheValid() && _searchCache.containsKey(query)) {
+      _pedidosFiltrados = List.from(_searchCache[query]!);
+      notifyListeners();
+      return;
+    }
+
     _debounceTimer = Timer(_debounceDelay, () {
       _ejecutarBusquedaServidor(query);
     });
@@ -253,15 +281,30 @@ class ApiPedidosProvider with ChangeNotifier {
   void _filtrarLocalmente(String query) {
     final queryLower = query.toLowerCase();
     final pedidosFiltrados = _pedidosOriginales.where((pedido) {
-      return pedido.cliente.toLowerCase().contains(queryLower) ||
+      final coincideBusqueda = pedido.cliente
+              .toLowerCase()
+              .contains(queryLower) ||
           pedido.id.toString().contains(query) ||
           (pedido.observaciones?.toLowerCase().contains(queryLower) ?? false) ||
-          pedido.productos.any((producto) =>
-              producto.detalles.toLowerCase().contains(queryLower));
+          pedido.productos.any(
+            (producto) => producto.detalles.toLowerCase().contains(queryLower),
+          );
+
+      final cumpleFiltroEstado =
+          _filtroEstado == 'todos' || pedido.estado == _filtroEstado;
+      final cumpleFiltroTipo = _filtroTipoEntrega == 'todos' ||
+          pedido.tipoEntrega == _filtroTipoEntrega;
+      final cumpleFiltroFranja = _filtroFranjaHoraria == 'todos' ||
+          _verificarFranjaHoraria(pedido, _filtroFranjaHoraria);
+
+      return coincideBusqueda &&
+          cumpleFiltroEstado &&
+          cumpleFiltroTipo &&
+          cumpleFiltroFranja;
     }).toList();
 
-    _pedidos = pedidosFiltrados;
-    _aplicarFiltros();
+    // No mutar la base; actualizar solo la lista filtrada
+    _pedidosFiltrados = pedidosFiltrados;
     notifyListeners();
   }
 
@@ -276,12 +319,11 @@ class ApiPedidosProvider with ChangeNotifier {
       final resultados =
           pedidosData.map((data) => _mapApiToPedido(data)).toList();
 
-      // Guardar en caché
       _searchCache[query] = List.from(resultados);
       _lastCacheUpdate = DateTime.now();
 
-      _pedidos = resultados;
-      _aplicarFiltros();
+      // No mutar _pedidos; aplicar resultados directamente a la vista filtrada
+      _pedidosFiltrados = resultados;
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -447,7 +489,8 @@ class ApiPedidosProvider with ChangeNotifier {
   }
 
   // Obtener pedido por ID
-  Future<Pedido?> obtenerPedidoPorId(int id) async {
+  Future<Pedido?> obtenerPedidoPorId(int id,
+      {bool actualizarLocal = true}) async {
     try {
       final response = await _apiService.getPedidoById(id);
 
@@ -515,33 +558,74 @@ class ApiPedidosProvider with ChangeNotifier {
         return null;
       }
 
-      // Validar que el pedido tenga productos
-      if (pedidoData['productos'] == null ||
-          (pedidoData['productos'] is List &&
-              (pedidoData['productos'] as List).isEmpty)) {}
+      // ... existing code ...
+      // Trazas de diagnóstico: claves y valores relevantes
+      try {
+        print(
+            '🧪 [DIAGN] obtenerPedidoPorId($id) keys: ${pedidoData.keys.toList()}');
+        print(
+            '🧪 [DIAGN] tipo_entrega=${pedidoData['tipo_entrega']} | tipo=${pedidoData['tipo']} | metodo_pago=${pedidoData['metodo_pago']} | id_envio=${pedidoData['id_envio']}');
 
+        final d1 = pedidoData['direccion']?.toString();
+        final d2 = pedidoData['direccion_envio']?.toString();
+        final d3 = pedidoData['direccion_cliente']?.toString();
+        print(
+            '🧪 [DIAGN] direccion=${d1 != null ? d1.substring(0, d1.length > 120 ? 120 : d1.length) : 'null'}');
+        print(
+            '🧪 [DIAGN] direccion_envio=${d2 != null ? d2.substring(0, d2.length > 120 ? 120 : d2.length) : 'null'}');
+        print(
+            '🧪 [DIAGN] direccion_cliente=${d3 != null ? d3.substring(0, d3.length > 120 ? 120 : d3.length) : 'null'}');
+      } catch (_) {
+        // Evitar errores por substring en trazas
+      }
+
+      // Merge de dirección desde pedido local si el backend no la trae
+      final idxLocal = _pedidos.indexWhere((p) => p.id == id);
+      if (idxLocal != -1) {
+        final pedidoLocal = _pedidos[idxLocal];
+        final tieneDireccionLocal =
+            pedidoLocal.clienteObj?.direccionEntrega != null;
+        final tieneClienteObjBackend = pedidoData['clienteObj'] != null;
+        if (!tieneClienteObjBackend && tieneDireccionLocal) {
+          try {
+            pedidoData['clienteObj'] = pedidoLocal.clienteObj?.toJson();
+            print(
+                '🔄 [DIAGN] Merge clienteObj desde local para pedido $id: dirección inyectada en pedidoData');
+          } catch (e) {
+            print('⚠️ [DIAGN] Falló merge de clienteObj local: $e');
+          }
+        }
+      } else {
+        print(
+            'ℹ️ [DIAGN] No hay pedido local para merge de dirección en ID $id');
+      }
+
+      // Mapear con heurística de tipo de entrega
       final pedido = _mapApiToPedido(pedidoData);
 
-      // CORREGIDO: Actualizar ambas listas para mantener sincronización
-      final idx = _pedidos.indexWhere((p) => p.id == pedido.id);
-      final idxOriginales =
-          _pedidosOriginales.indexWhere((p) => p.id == pedido.id);
+      // CORREGIDO: Actualizar ambas listas para mantener sincronización SOLO si actualizarLocal es true
+      if (actualizarLocal) {
+        final idx = _pedidos.indexWhere((p) => p.id == pedido.id);
+        final idxOriginales =
+            _pedidosOriginales.indexWhere((p) => p.id == pedido.id);
 
-      if (idx == -1) {
-        _pedidos.add(pedido);
-      } else {
-        _pedidos[idx] = pedido;
+        if (idx == -1) {
+          _pedidos.add(pedido);
+        } else {
+          _pedidos[idx] = pedido;
+        }
+
+        // NUEVO: También actualizar _pedidosOriginales para mantener consistencia
+        if (idxOriginales == -1) {
+          _pedidosOriginales.add(pedido);
+        } else {
+          _pedidosOriginales[idxOriginales] = pedido;
+        }
+
+        _aplicarFiltros();
+        notifyListeners();
       }
 
-      // NUEVO: También actualizar _pedidosOriginales para mantener consistencia
-      if (idxOriginales == -1) {
-        _pedidosOriginales.add(pedido);
-      } else {
-        _pedidosOriginales[idxOriginales] = pedido;
-      }
-
-      _aplicarFiltros();
-      notifyListeners();
       return pedido;
     } catch (e) {
       print('❌ Error al obtener pedido: $e');
@@ -559,7 +643,6 @@ class ApiPedidosProvider with ChangeNotifier {
       // Actualizar el pedido en la lista local
       final index = _pedidos.indexWhere((p) => p.id == id);
       if (index != -1) {
-        // Crear una copia del pedido con el nuevo estado
         final pedidoActualizado = Pedido(
           id: _pedidos[index].id,
           cliente: _pedidos[index].cliente,
@@ -569,7 +652,7 @@ class ApiPedidosProvider with ChangeNotifier {
           metodoPago: _pedidos[index].metodoPago,
           productos: _pedidos[index].productos,
           resumen: _pedidos[index].resumen,
-          // Campos opcionales
+          // ... existing code ...
           idEnvio: _pedidos[index].idEnvio,
           estadoDesc: _pedidos[index].estadoDesc,
           observaciones: _pedidos[index].observaciones,
@@ -587,6 +670,13 @@ class ApiPedidosProvider with ChangeNotifier {
         );
 
         _pedidos[index] = pedidoActualizado;
+
+        // Sincronizar también la lista original
+        final idxOriginales = _pedidosOriginales.indexWhere((p) => p.id == id);
+        if (idxOriginales != -1) {
+          _pedidosOriginales[idxOriginales] = pedidoActualizado;
+        }
+
         _aplicarFiltros();
         notifyListeners();
       }
@@ -898,17 +988,121 @@ class ApiPedidosProvider with ChangeNotifier {
     }
   }
 
+  // Helper: Resolver tipo de entrega
+  String _resolverTipoEntrega(Map<String, dynamic> pedidoData) {
+    final raw = (pedidoData['tipo_entrega'] ?? pedidoData['tipo'])
+        ?.toString()
+        .toLowerCase()
+        .trim();
+
+    // Normalización estrica a 'domicilio' o 'recogida'
+    if (raw != null && raw.isNotEmpty) {
+      // Valores que consideramos entrega a domicilio/reparto
+      const domicilioVals = [
+        'domicilio',
+        'reparto',
+        'delivery',
+        'asignado',
+        'en_reparto',
+        'en reparto'
+      ];
+      // Valores que consideramos recogida en tienda
+      const recogidaVals = [
+        'recogida',
+        'tienda',
+        'store',
+        'pickup',
+        'click & collect',
+        'click&collect'
+      ];
+
+      if (domicilioVals.contains(raw)) {
+        print('🚚 [TIPO] Normalizado a "domicilio" desde "$raw"');
+        return 'domicilio';
+      }
+      if (recogidaVals.contains(raw)) {
+        print('🏪 [TIPO] Normalizado a "recogida" desde "$raw"');
+        return 'recogida';
+      }
+
+      // Si el backend envía algo desconocido, deducimos usando heurísticas
+      print('ℹ️ [TIPO] Valor no estándar "$raw", aplicando heurísticas');
+      final metodoPago =
+          pedidoData['metodo_pago']?.toString().toLowerCase() ?? '';
+      final keywordsDomicilio = [
+        'envio',
+        'envío',
+        'domicilio',
+        'reparto',
+        'delivery'
+      ];
+      final keywordsRecogida = [
+        'recogida',
+        'tienda',
+        'store',
+        'pickup',
+        'click & collect'
+      ];
+
+      if (keywordsDomicilio.any((k) => metodoPago.contains(k))) {
+        print('🚚 [TIPO] Deducido "domicilio" por método de pago: $metodoPago');
+        return 'domicilio';
+      }
+      if (keywordsRecogida.any((k) => metodoPago.contains(k))) {
+        print('🏪 [TIPO] Deducido "recogida" por método de pago: $metodoPago');
+        return 'recogida';
+      }
+
+      // Fallback a domicilio: mejor geocodificar que perder ubicación
+      print('ℹ️ [TIPO] Fallback a "domicilio" (raw="$raw")');
+      return 'domicilio';
+    }
+
+    // Si no viene tipo, aplicamos heurísticas
+    final tieneEnvio = pedidoData['id_envio'] != null;
+    final tieneDireccion = pedidoData['direccion'] != null ||
+        pedidoData['direccion_envio'] != null ||
+        pedidoData['direccion_cliente'] != null;
+    if (tieneEnvio || tieneDireccion) {
+      print('🚚 [TIPO] Deducido "domicilio" por id_envio/dirección');
+      return 'domicilio';
+    }
+
+    final metodoPago =
+        pedidoData['metodo_pago']?.toString().toLowerCase() ?? '';
+    final keywordsDomicilio = [
+      'envio',
+      'envío',
+      'domicilio',
+      'reparto',
+      'delivery'
+    ];
+    final keywordsRecogida = [
+      'recogida',
+      'tienda',
+      'store',
+      'pickup',
+      'click & collect'
+    ];
+
+    if (keywordsDomicilio.any((k) => metodoPago.contains(k))) {
+      print('🚚 [TIPO] Deducido "domicilio" por método de pago: $metodoPago');
+      return 'domicilio';
+    }
+    if (keywordsRecogida.any((k) => metodoPago.contains(k))) {
+      print('🏪 [TIPO] Deducido "recogida" por método de pago: $metodoPago');
+      return 'recogida';
+    }
+
+    print('ℹ️ [TIPO] Fallback a "domicilio" (no se pudo inferir tipo_entrega)');
+    return 'domicilio';
+  }
+
   // Mapear datos de API a modelo Pedido
   Pedido _mapApiToPedido(Map<String, dynamic> pedidoData) {
     // Debug específico para el pedido 543
     final pedidoId =
         int.tryParse(pedidoData['id_pedido']?.toString() ?? '0') ?? 0;
-    if (pedidoId == 8379) {
-      print('🔍 [DEBUG PEDIDO 543] Datos completos del backend:');
-      print('   Estado recibido: "${pedidoData['estado']}"');
-      print('   Estado desc: "${pedidoData['estado_desc']}"');
-      print('   Datos completos: $pedidoData');
-    }
 
     final productosData = pedidoData['productos'];
     final List<Producto> productosMapeados = [];
@@ -999,7 +1193,7 @@ class ApiPedidosProvider with ChangeNotifier {
       cliente: pedidoData['nombre_cliente'] ?? 'Cliente no especificado',
       estado:
           _mapearEstadoDescriptivoAId(pedidoData['estado'] ?? 'desconocido'),
-      tipoEntrega: pedidoData['tipo_entrega'] ?? 'domicilio',
+      tipoEntrega: _resolverTipoEntrega(pedidoData),
       total: double.tryParse(pedidoData['total']?.toString() ?? '0.0') ?? 0.0,
       metodoPago: pedidoData['metodo_pago'] ?? 'No especificado',
       productos: productosMapeados,
@@ -1017,17 +1211,25 @@ class ApiPedidosProvider with ChangeNotifier {
           : null,
       franjaHoraria: pedidoData['franja_horaria'] ?? '',
       clienteObj: (() {
-        // LOGS DE DEPURACIÓN TEMPORAL (puedes remover después)
-        // print('🔍 [DEBUG] Campo cliente_id: ${pedidoData['cliente_id']}');
-        //print(       '🔍 [DEBUG] Campo cliente_nombre: ${pedidoData['cliente_nombre']}');
-        // print(           '🔍 [DEBUG] Campo cliente_apellidos: ${pedidoData['cliente_apellidos']}');
+        // LOG MUY VISIBLE PARA DEPURACIÓN
+        print(
+            '🚨🚨🚨 PROCESANDO CLIENTE PARA PEDIDO ${pedidoData['id_pedido']} 🚨🚨🚨');
+        print('🔍 [DEBUG] clienteObj raw: ${pedidoData['clienteObj']}');
+        print(
+            '🔍 [DEBUG] clienteObj type: ${pedidoData['clienteObj'].runtimeType}');
 
-        if (pedidoData['cliente'] != null &&
-            pedidoData['cliente'] is Map<String, dynamic>) {
+        if (pedidoData['clienteObj'] != null &&
+            pedidoData['clienteObj'] is Map<String, dynamic>) {
+          print(
+              '🔍 [DEBUG] Usando Cliente.fromJson con: ${pedidoData['clienteObj']}');
           return Cliente.fromJson(
-              pedidoData['cliente'] as Map<String, dynamic>);
+              pedidoData['clienteObj'] as Map<String, dynamic>);
         } else {
-          // Usar los nuevos nombres de campos con alias
+          print('🔍 [DEBUG] Construyendo Cliente manualmente');
+          // Construir Cliente con dirección parseada desde el HTML 'direccion'
+          final direccionParsed = _parseDireccionHtml(pedidoData['direccion'] ??
+              pedidoData['direccion_envio'] ??
+              pedidoData['direccion_cliente']);
           return Cliente(
             id: pedidoData['cliente_id']?.toString() ??
                 pedidoData['id_cliente']?.toString() ??
@@ -1038,6 +1240,7 @@ class ApiPedidosProvider with ChangeNotifier {
                 : pedidoData['nombre_cliente'] ?? 'Cliente no especificado',
             email: pedidoData['cliente_email'] ?? '',
             telefono: pedidoData['cliente_telefono'] ?? '',
+            direccionEntrega: direccionParsed,
           );
         }
       })(),
@@ -1053,14 +1256,19 @@ class ApiPedidosProvider with ChangeNotifier {
   }
 
   // Limpiar filtros
+
+  // ... existing code ...
   void limpiarFiltros() {
     _filtroEstado = 'todos';
     _filtroTipoEntrega = 'todos';
     _filtroFranjaHoraria = 'todos';
     _busqueda = '';
+    // Restaurar la base desde originales
+    _pedidos = List.from(_pedidosOriginales);
     _aplicarFiltros();
     notifyListeners();
   }
+  // ... existing code ...
 
   // Obtener pedidos por estado específico
   List<Pedido> obtenerPedidosPorEstado(String estado) {
@@ -1556,6 +1764,104 @@ class ApiPedidosProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  // Parser de la dirección HTML (fallback cuando clienteObj no trae direccionEntrega)
+  DireccionEntrega? _parseDireccionHtml(dynamic raw) {
+    if (raw == null) return null;
+    try {
+      String s = raw.toString();
+
+      // Reemplazar saltos de línea HTML por separadores y eliminar etiquetas
+      s = s.replaceAll('<br>', '\n').replaceAll('<br/>', '\n');
+      s = s.replaceAll(RegExp(r'<[^>]+>'), '\n');
+      s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+      // Dividir por nueva línea y limpiar
+      final lines = s
+          .split(RegExp(r'[\n\r]'))
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+
+      // Filtrar líneas no relevantes (Piso, Puerta, Escalera, Bloque, Urbanización, Teléfono)
+      bool _isMetaLine(String l) {
+        final ll = l.toLowerCase();
+        return ll.contains('piso:') ||
+            ll.contains('puerta:') ||
+            ll.contains('escalera:') ||
+            ll.contains('bloque:') ||
+            ll.contains('urbanización:') ||
+            ll.contains('urbanizacion:') ||
+            ll.startsWith('tlf') ||
+            ll.contains('teléfono') ||
+            ll.contains('telefono');
+      }
+
+      final relevantes = lines.where((l) => !_isMetaLine(l)).toList();
+
+      // Heurística: primera línea relevante tras el nombre es la calle
+      // Buscar una línea que contenga dígitos o 'nº' como candidata de calle
+      String calle = '';
+      for (final l in relevantes) {
+        final ll = l.toLowerCase();
+        final isNameLine =
+            ll.contains('strong'); // por si queda rastro del strong
+        final looksStreet = RegExp(r'\d').hasMatch(ll) ||
+            ll.contains('nº') ||
+            ll.contains('num');
+        if (!isNameLine && looksStreet) {
+          calle = l;
+          break;
+        }
+      }
+      if (calle.isEmpty && relevantes.length >= 2) {
+        // Fallback: tomar la segunda línea relevante como calle
+        calle = relevantes[1];
+      } else if (calle.isEmpty && relevantes.isNotEmpty) {
+        // Fallback final
+        calle = relevantes.first;
+      }
+
+      // Buscar ciudad, priorizando Cáceres si está presente
+      String ciudad = relevantes.firstWhere(
+          (l) => l.toLowerCase().contains('cáceres'),
+          orElse: () => '');
+
+      // Defaults solicitados: ciudad/provincia 'Cáceres' y país 'España'
+      ciudad = ciudad.isNotEmpty ? ciudad : 'Cáceres';
+      final provincia = 'Cáceres';
+      final pais = 'España';
+
+      // Intentar extraer CP (5 dígitos) si aparece en alguna línea
+      String codigoPostal = '';
+      for (final l in relevantes) {
+        final match = RegExp(r'\b\d{5}\b').firstMatch(l);
+        if (match != null) {
+          codigoPostal = match.group(0)!;
+          break;
+        }
+      }
+
+      // Normalizar calle: quitar duplicidades y espacios finales
+      calle = calle.replaceAll(RegExp(r'\s+'), ' ').trim();
+      calle = calle.replaceAll(RegExp(r',\s*$'), '');
+
+      final direccion = DireccionEntrega(
+        calle: calle,
+        ciudad: ciudad,
+        codigoPostal: codigoPostal,
+        provincia: provincia,
+        pais: pais,
+      );
+
+      print(
+          '🧭 [PROVIDER] Dirección parseada desde HTML: "${direccion.calle}, ${direccion.codigoPostal}, ${direccion.ciudad}, ${direccion.provincia}, ${direccion.pais}"');
+      return direccion;
+    } catch (e) {
+      print('❌ [PROVIDER] Error parseando dirección HTML: $e');
+      return null;
+    }
+  }
+
   // NUEVO: Limpiar recursos
   @override
   void dispose() {
@@ -1563,123 +1869,4 @@ class ApiPedidosProvider with ChangeNotifier {
     _limpiarCache();
     super.dispose();
   }
-}
-
-// ========================================
-// MODELOS DE DEVOLUCIONES INTEGRADOS
-// ========================================
-
-/// Modelo para producto no disponible
-class ProductoNoDisponible {
-  final int id;
-  final String nombre;
-  final double precio;
-  final int cantidad;
-  final String? motivo;
-
-  ProductoNoDisponible({
-    required this.id,
-    required this.nombre,
-    required this.precio,
-    required this.cantidad,
-    this.motivo,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'nombre': nombre,
-        'precio': precio,
-        'cantidad': cantidad,
-        'motivo': motivo,
-      };
-
-  factory ProductoNoDisponible.fromJson(Map<String, dynamic> json) =>
-      ProductoNoDisponible(
-        id: json['id'],
-        nombre: json['nombre'],
-        precio: (json['precio'] is int)
-            ? (json['precio'] as int).toDouble()
-            : json['precio'].toDouble(),
-        cantidad: json['cantidad'],
-        motivo: json['motivo'],
-      );
-}
-
-/// Modelo para devolución
-class Devolucion {
-  final int id;
-  final int pedidoId;
-  final double importeOriginal;
-  final double importeDevolucion;
-  final List<ProductoNoDisponible> productosNoDisponibles;
-  final String estado;
-  final String? referenciaDevolucion;
-  final DateTime fechaSolicitud;
-  final DateTime? fechaProcesamiento;
-  final String? observaciones;
-
-  Devolucion({
-    required this.id,
-    required this.pedidoId,
-    required this.importeOriginal,
-    required this.importeDevolucion,
-    required this.productosNoDisponibles,
-    required this.estado,
-    this.referenciaDevolucion,
-    required this.fechaSolicitud,
-    this.fechaProcesamiento,
-    this.observaciones,
-  });
-
-  factory Devolucion.fromJson(Map<String, dynamic> json) {
-    final List<dynamic> productosJson =
-        json['productos_no_disponibles'] is String
-            ? jsonDecode(json['productos_no_disponibles'])
-            : (json['productos_no_disponibles'] ?? []);
-
-    return Devolucion(
-      id: json['id'],
-      pedidoId: json['pedido_id'],
-      importeOriginal: (json['importe_original'] is int)
-          ? (json['importe_original'] as int).toDouble()
-          : json['importe_original'].toDouble(),
-      importeDevolucion: (json['importe_devolucion'] is int)
-          ? (json['importe_devolucion'] as int).toDouble()
-          : json['importe_devolucion'].toDouble(),
-      productosNoDisponibles: (productosJson as List)
-          .map((p) => ProductoNoDisponible.fromJson(
-              p is Map<String, dynamic> ? p : Map<String, dynamic>.from(p)))
-          .toList(),
-      estado: json['estado'],
-      referenciaDevolucion: json['referencia_devolucion'],
-      fechaSolicitud: DateTime.parse(json['fecha_solicitud']),
-      fechaProcesamiento: json['fecha_procesamiento'] != null
-          ? DateTime.parse(json['fecha_procesamiento'])
-          : null,
-      observaciones: json['observaciones'],
-    );
-  }
-
-  String get estadoTexto {
-    switch (estado) {
-      case 'pendiente':
-        return 'Pendiente';
-      case 'procesando':
-        return 'Procesando';
-      case 'completada':
-        return 'Completada';
-      case 'fallida':
-        return 'Fallida';
-      case 'cancelada':
-        return 'Cancelada';
-      default:
-        return 'Desconocido';
-    }
-  }
-
-  bool get esPendiente => estado == 'pendiente';
-  bool get esProcesando => estado == 'procesando';
-  bool get esCompletada => estado == 'completada';
-  bool get esFallida => estado == 'fallida';
-  bool get esCancelada => estado == 'cancelada';
 }

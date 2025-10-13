@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:tambo_admin/models/devoluion.dart';
 
 import '../models/pedido.dart';
 import '../providers/api_pedidos_provider.dart';
@@ -1010,6 +1011,7 @@ Widget _buildBultosCard(BuildContext context, Pedido pedido) {
             child: Text(
               pedido.observacionesBultos?.isNotEmpty == true
                   ? pedido.observacionesBultos!
+                      .replaceAll(RegExp(r'<br ?/?>'), '  ')
                   : 'Sin información de bultos registrada',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: pedido.observacionesBultos?.isNotEmpty == true

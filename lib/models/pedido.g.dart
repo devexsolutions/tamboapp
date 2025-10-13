@@ -45,7 +45,7 @@ Pedido _$PedidoFromJson(Map<String, dynamic> json) => Pedido(
       vehiculo: json['vehiculo'] as String?,
       codigoRecogida: json['codigoRecogida'] as String?,
       tiempoEstimadoLlegada: json['tiempoEstimadoLlegada'] as String?,
-      observacionesBultos: json['observaciones_bultos'] as String?,
+      observacionesBultos: json['observacionesBultos'] as String?,
     );
 
 Map<String, dynamic> _$PedidoToJson(Pedido instance) {
@@ -82,15 +82,15 @@ Map<String, dynamic> _$PedidoToJson(Pedido instance) {
   val['vehiculo'] = instance.vehiculo;
   val['codigoRecogida'] = instance.codigoRecogida;
   val['tiempoEstimadoLlegada'] = instance.tiempoEstimadoLlegada;
-  val['observaciones_bultos'] = instance.observacionesBultos;
+  val['observacionesBultos'] = instance.observacionesBultos;
   return val;
 }
 
 Cliente _$ClienteFromJson(Map<String, dynamic> json) => Cliente(
-      id: json['id'] as String,
+      id: _toStringNonNull(json['id']),
       nombre: json['nombre'] as String,
       email: json['email'] as String,
-      telefono: json['telefono'] as String,
+      telefono: _toStringNonNull(json['telefono']),
       direccionEntrega: json['direccionEntrega'] == null
           ? null
           : DireccionEntrega.fromJson(
@@ -113,7 +113,7 @@ DireccionEntrega _$DireccionEntregaFromJson(Map<String, dynamic> json) =>
     DireccionEntrega(
       calle: json['calle'] as String,
       ciudad: json['ciudad'] as String,
-      codigoPostal: json['codigoPostal'] as String,
+      codigoPostal: _toStringNonNull(json['codigoPostal']),
       provincia: json['provincia'] as String,
       pais: json['pais'] as String,
       instrucciones: json['instrucciones'] as String?,

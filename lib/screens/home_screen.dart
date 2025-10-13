@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
-import 'dart:async'; // Añadir importación para Timer
+import 'dart:async';
 import '../providers/api_pedidos_provider.dart';
 import '../models/pedido.dart';
 import '../widgets/pedido_card.dart';
@@ -23,7 +23,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this); // Cambiar de 2 a 3
+    _tabController = TabController(length: 3, vsync: this);
 
     // Cargar pedidos al iniciar
     WidgetsBinding.instance.addPostFrameCallback((_) {

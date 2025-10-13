@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:go_router/go_router.dart'; // Añadir esta importación
+import 'package:go_router/go_router.dart';
 import '../providers/api_auth_provider.dart';
 import '../theme/app_theme.dart';
+import 'package:tambo_admin/screens/acceso_repartidor_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -159,20 +160,7 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 24),
 
           // Error
-          if (error != null) ...[
-            /*Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.red.shade200),
-              ),
-              child: Text(
-                error,
-                style: TextStyle(color: Colors.red.shade800),
-                textAlign: TextAlign.center,
-              ),
-            ),*/
+          if (error != null) ...[            
             const SizedBox(height: 16),
           ],
 
@@ -203,6 +191,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: Colors.white,
                     ),
                   ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const AccesoRepartidorScreen(),
+                ),
+              );
+            },
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              side: BorderSide(color: AppTheme.primaryColor),
+            ),
+            child: const Text('Acceso Repartidor'),
           ),
         ],
       ),
